@@ -1,0 +1,35 @@
+services:
+  fuerte-voice-agent:
+    build: .
+    container_name: fuerte-self-hosted-voice-agent
+    ports:
+      - "8080:8080"
+      - "9092:9092"
+    environment:
+      - LLM_BACKEND=ollama
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=qwen2.5:7b-instruct
+      - CRM_WEBHOOK_SECRET=${CRM_WEBHOOK_SECRET:-change-me-in-production}
+    depends_on:
+      - ollama
+    volumes:
+      - ./data:/app/data
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: fuerte-local-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    # Uncomment below on NVIDIA GPU Linux server:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:
