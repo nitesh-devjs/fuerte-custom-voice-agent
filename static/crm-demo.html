@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fuerte Self-Hosted Voice AI — 1-Click CRM Demo</title>
+  <style>
+    :root {
+      --bg: #0b1120; --card: #151e31; --card2: #1c2841; --border: #2c3b59;
+      --text: #f8fafc; --muted: #94a3b8; --blue: #3b82f6; --green: #22c55e;
+      --amber: #f59e0b; --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { font-size: 21px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--card2); border: 1px solid var(--border); }
+    .b-ok { color: var(--green); border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.1); }
+    .b-warn { color: var(--amber); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
+    .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    .grid > * { min-width: 0; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; max-width: 100%; overflow: hidden; }
+    .panel h2 { font-size: 15px; margin-bottom: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .btn { background: var(--blue); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    .btn:hover { opacity: 0.92; }
+    .btn-ghost { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
+    .btn-green { background: #16a34a; }
+    .btn-red { background: #dc2626; }
+    .lead-card { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
+    .lead-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .lead-meta { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }
+    .lead-sum { font-size: 12px; color: #cbd5e1; margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--blue); word-break: break-word; }
+    .chat-box { background: #0d1526; border: 1px solid var(--border); border-radius: 10px; height: 290px; overflow-y: auto; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { max-width: 86%; padding: 8px 12px; border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+    .msg.assistant { background: #1e3a5f; align-self: flex-start; }
+    .msg.user { background: #1f2937; border: 1px solid #374151; align-self: flex-end; }
+    .msg small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
+    .row { display: flex; gap: 8px; min-width: 0; }
+    input, textarea { flex: 1; min-width: 0; width: 100%; background: #0d1526; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    @media (max-width: 640px) {
+      body { padding: 12px; }
+      h1 { font-size: 18px; }
+      .panel { padding: 12px; }
+      .lead-card { flex-direction: column; align-items: stretch; }
+      .lead-actions { flex-direction: row; width: 100%; }
+      .lead-actions .btn { flex: 1; }
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 16px 0; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Fuerte Self-Hosted Voice AI — 1-Click CRM Demo</h1>
+        <div class="sub">Zero Gemini / Groq / OpenAI / Ravan · Twilio Ready + Asterisk SIP Ready · HMAC-Signed CRM Webhooks</div>
+      </div>
+      <div class="row">
+        <a class="btn btn-ghost" href="/docs" target="_blank">API Docs (/docs)</a>
+        <button class="btn btn-ghost" onclick="refreshAll()">Refresh</button>
+      </div>
+    </header>
+
+    <div class="badges" id="healthBadges">
+      <span class="badge">Loading system health...</span>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="panel">
+          <h2>
+            <span>Mock CRM Leads — 1-Click Call</span>
+            <button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="toggleAddLead()">+ Add Lead</button>
+          </h2>
+          <div id="addLeadBox" style="display:none; background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:8px;">
+              <input id="newLeadName" placeholder="Full Name (e.g. Nitesh Kumar)" />
+              <input id="newLeadPhone" placeholder="Phone (+9198XXXXXXXX)" />
+              <input id="newLeadCompany" placeholder="Company (optional)" />
+              <input id="newLeadInterest" placeholder="Interested in (e.g. Billing Sphere)" />
+            </div>
+            <textarea id="newLeadSummary" rows="2" placeholder="Previous conversation summary (optional)" style="margin-bottom:8px;"></textarea>
+            <div class="row">
+              <button class="btn btn-green" onclick="saveNewLead()">Save Lead</button>
+              <button class="btn btn-ghost" onclick="toggleAddLead()">Cancel</button>
+            </div>
+          </div>
+          <div id="leadsList"></div>
+        </div>
+
+        <div class="panel">
+          <h2><span>Post-Call History &amp; Auto-Synced CRM Summaries</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Lead</th><th>Outcome</th><th>Dur</th><th>Webhook</th><th>Summary</th></tr></thead>
+              <tbody id="callsTbody"><tr><td colspan="5" class="empty">No calls yet. Click "Call" on any lead above.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <h2>
+            <span id="activeTitle">Live AI Call Simulator</span>
+            <button id="endBtn" class="btn btn-red" style="display:none; padding:5px 10px; font-size:12px;" onclick="endActiveCall()">End &amp; Sync CRM</button>
+          </h2>
+          <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click "📞 Demo Call" on the left — the agent automatically loads the customer's name, company &amp; previous conversation summary.</div>
+          <div id="errorBanner" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); color:#fecaca; border-radius:8px; padding:8px 12px; font-size:12px; margin-bottom:8px;"></div>
+          <div class="chat-box" id="chatBox">
+            <div class="empty">Ready to start a 1-click AI call...</div>
+          </div>
+          <div class="row">
+            <input id="turnInput" placeholder="Speak or type what the customer says..." onkeydown="if(event.key==='Enter') sendTurn()" disabled />
+            <button id="micBtn" class="btn btn-ghost" onclick="startMic()" disabled title="Use laptop mic (Web Speech API)">🎤</button>
+            <button id="sendBtn" class="btn" onclick="sendTurn()" disabled>Send</button>
+          </div>
+          <div id="turnStatus" class="sub" style="margin-top:6px;"></div>
+        </div>
+
+        <div class="panel">
+          <h2><span>Mock CRM Webhook Inbox (HMAC-SHA256 Signed)</span></h2>
+          <div id="webhookList" class="empty">No post-call webhooks received yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeCallId = null;
+    let activeCallLang = 'en';
+    let twilioConfigured = false;
+    let livePollTimer = null;
+    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function showBanner(msg) {
+      const el = document.getElementById('errorBanner');
+      if (!el) return;
+      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function speakText(text, lang) {
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    async function loadHealth() {
+      const r = await fetch('/api/health');
+      const h = await r.json();
+      twilioConfigured = Boolean(h.twilio_configured);
+      const llmBadge = h.local_llm.reachable
+        ? `<span class="badge b-ok">LLM: ${esc(h.local_llm.backend)} (${esc(h.local_llm.model)})</span>`
+        : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer (Start Ollama for Qwen2.5)</span>`;
+      const vadBadge = h.voice_pipeline.gpu_cuda_available
+        ? `<span class="badge b-ok">GPU CUDA Ready</span>`
+        : `<span class="badge b-warn">CPU Dev Mode (Add GPU for &lt;1s SIP)</span>`;
+      const twBadge = h.twilio_configured
+        ? `<span class="badge b-ok">Twilio Ready (${esc(h.twilio_mode)})</span>`
+        : `<span class="badge b-warn">Twilio: Add keys in .env to dial real SIM</span>`;
+      document.getElementById('healthBadges').innerHTML = [
+        `<span class="badge b-ok">Zero 3rd-Party AI APIs</span>`,
+        twBadge,
+        `<span class="badge b-ok">RAG KB: ${h.rag_kb_chunks} chunks</span>`,
+        llmBadge,
+        vadBadge,
+        `<span class="badge">Asterisk AudioSocket: :${h.asterisk_audiosocket_port}</span>`
+      ].join('');
+    }
+
+    async function loadLeads() {
+      const r = await fetch('/api/crm/leads');
+      const j = await r.json();
+      document.getElementById('leadsList').innerHTML = (j.leads || []).map(l => {
+        const metaParts = [
+          l.company ? esc(l.company) : '',
+          `<span class="mono">${esc(l.phone)}</span>`,
+          `Interest: ${esc(l.interested_in || 'General')}`,
+          `Lang: ${esc(l.language).toUpperCase()}`
+        ].filter(Boolean).join(' · ');
+        const primaryBtn = twilioConfigured
+          ? `<button class="btn btn-green" onclick="startCall('${esc(l.lead_id)}', 'twilio')">📞 Call Phone</button>`
+          : `<button class="btn btn-green" onclick="startCall('${esc(l.lead_id)}', 'crm-1click-demo')">📞 Demo Call</button>`;
+        const secondaryBtn = twilioConfigured
+          ? `<button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="startCall('${esc(l.lead_id)}', 'crm-1click-demo')">💬 Chat Only</button>`
+          : `<button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="startCall('${esc(l.lead_id)}', 'twilio')">📱 Twilio Call</button>`;
+        return `
+        <div class="lead-card">
+          <div style="flex:1; min-width:0;">
+            <strong>${esc(l.name)}</strong> <span style="color:#60a5fa; font-size:12px;">(${esc(l.crm_source)} · ${esc(l.status)})</span>
+            <div class="lead-meta">${metaParts}</div>
+            <div class="lead-sum">${esc(l.previous_summary || 'No previous conversation summary yet.')}</div>
+          </div>
+          <div class="lead-actions">
+            ${primaryBtn}
+            ${secondaryBtn}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    async function loadCalls() {
+      const r = await fetch('/api/crm/calls');
+      const j = await r.json();
+      const tbody = document.getElementById('callsTbody');
+      if (!j.calls || !j.calls.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">No calls yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = j.calls.slice(0, 12).map(c => `
+        <tr>
+          <td><strong>${esc(c.name)}</strong><br><span class="mono" style="color:#94a3b8">${esc(c.lead_id)}</span></td>
+          <td>${esc(c.outcome || c.status)}</td>
+          <td>${Number(c.duration_sec) || 0}s</td>
+          <td>${esc(c.webhook_status)}</td>
+          <td style="max-width:260px; font-size:11px; color:#cbd5e1;">${esc(c.conversation_summary || '—')}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadWebhooks() {
+      const r = await fetch('/api/crm/webhooks');
+      const j = await r.json();
+      const inbox = j.mock_crm_inbox || [];
+      const el = document.getElementById('webhookList');
+      if (!inbox.length) {
+        el.className = 'empty';
+        el.textContent = 'No post-call webhooks received yet.';
+        return;
+      }
+      el.className = '';
+      el.innerHTML = inbox.slice(0, 4).map(item => `
+        <div style="background:#0d1526; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px; font-size:11px;">
+          <strong style="color:#4ade80;">POST call.completed</strong> · Lead <span class="mono">${esc(item.payload.lead_id)}</span> · Outcome: <strong>${esc(item.payload.outcome)}</strong>
+          <div style="color:#cbd5e1; margin-top:4px;">${esc(item.payload.conversation_summary)}</div>
+        </div>
+      `).join('');
+    }
+
+    function appendMsg(role, text, meta = '') {
+      const box = document.getElementById('chatBox');
+      if (box.querySelector('.empty')) box.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.innerHTML = `${esc(text)}${meta ? `<small>${esc(meta)}</small>` : ''}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function stopLivePoll() {
+      if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+    }
+
+    function renderTranscript(transcript) {
+      const box = document.getElementById('chatBox');
+      box.innerHTML = '';
+      (transcript || []).forEach(m => {
+        const who = m.role === 'assistant' ? `Riya · ${(m.language || 'en').toUpperCase()}` : 'Customer (Phone)';
+        appendMsg(m.role === 'assistant' ? 'assistant' : 'user', m.content, who);
+      });
+    }
+
+    async function startCall(leadId, channel = 'crm-1click-demo') {
+      showBanner('');
+      stopLivePoll();
+      const r = await fetch('/api/crm/call-lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: leadId, channel })
+      });
+      const j = await r.json();
+      if (!j.ok) {
+        const hint = String(j.detail || '').toLowerCase().includes('unverified')
+          ? ' (Twilio Free Trial sirf verified mobile number par call karta hai!)'
+          : '';
+        return showBanner((j.detail || 'Call failed') + hint);
+      }
+
+      activeCallId = j.call_id;
+      activeCallLang = j.language || 'en';
+      document.getElementById('chatBox').innerHTML = '';
+      document.getElementById('endBtn').style.display = 'inline-flex';
+
+      if (channel === 'twilio') {
+        document.getElementById('activeTitle').textContent = `📱 Real Phone Call: ${j.name} (${j.lead_id})`;
+        document.getElementById('activeMeta').textContent = `Calling ${j.phone} from Twilio ${j.twilio?.from || ''} · Live transcript updates automatically!`;
+        ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
+        appendMsg('assistant', `Dialing ${j.phone} via Twilio (${j.twilio?.from || ''})... Pick up your phone!`, `Twilio Status: ${j.twilio?.status || 'queued'}`);
+        document.getElementById('turnStatus').textContent = `Real call ${j.call_id} ringing — speak on your mobile phone!`;
+        livePollTimer = setInterval(async () => {
+          try {
+            const sr = await fetch(`/api/crm/calls/${activeCallId}`);
+            const sj = await sr.json();
+            if (!sj.ok || !sj.call) return;
+            renderTranscript(sj.call.transcript);
+            if (sj.call.status === 'completed') {
+              stopLivePoll();
+              appendMsg('assistant', `Call completed (${sj.call.duration_sec}s) · Outcome: ${sj.call.outcome} · Summary: ${sj.call.conversation_summary}`, `Webhook: ${sj.call.webhook_status}`);
+              document.getElementById('endBtn').style.display = 'none';
+              document.getElementById('turnStatus').textContent = 'Real phone call ended & summary synced to CRM!';
+              activeCallId = null;
+              refreshAll();
+            }
+          } catch {}
+        }, 2500);
+      } else {
+        document.getElementById('activeTitle').textContent = `💬 Chat Simulator: ${j.name} (${j.lead_id})`;
+        document.getElementById('activeMeta').textContent = `Browser test only (no phone dialed) · Previous summary injected: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
+        ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = false);
+        appendMsg('assistant', j.opening_greeting, `Riya · ${j.language.toUpperCase()} · Opening`);
+        speakText(j.opening_greeting, j.language);
+        document.getElementById('turnStatus').textContent = `Browser simulator ${j.call_id} active — speak using 🎤 or type a reply.`;
+      }
+      loadCalls();
+    }
+
+    async function sendTurn() {
+      if (!activeCallId) return;
+      showBanner('');
+      const input = document.getElementById('turnInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      appendMsg('user', text, 'Customer');
+
+      const r = await fetch(`/api/crm/call-lead/${activeCallId}/turn`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      const j = await r.json();
+      if (!j.ok) return showBanner(j.detail || 'Turn error');
+
+      activeCallLang = j.language || activeCallLang;
+      appendMsg('assistant', j.reply, `Riya · ${j.language.toUpperCase()} · ${j.backend} · KB: ${(j.rag_sources || []).join(', ') || 'none'}`);
+      speakText(j.reply, j.language);
+    }
+
+    function startMic() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return showBanner('Browser SpeechRecognition not supported — please type your message.');
+      const rec = new SR();
+      rec.lang = activeCallLang === 'hi' ? 'hi-IN' : 'en-IN';
+      rec.interimResults = false;
+      document.getElementById('turnStatus').textContent = 'Listening... speak now!';
+      rec.onresult = e => {
+        document.getElementById('turnInput').value = e.results[0][0].transcript;
+        sendTurn();
+      };
+      rec.onerror = e => {
+        document.getElementById('turnStatus').textContent = 'Mic error: ' + e.error;
+      };
+      rec.onend = () => {
+        if (activeCallId) document.getElementById('turnStatus').textContent = `Session ${activeCallId} active.`;
+      };
+      rec.start();
+    }
+
+    async function endActiveCall() {
+      stopLivePoll();
+      if (!activeCallId) return;
+      const r = await fetch(`/api/crm/call-lead/${activeCallId}/end`, { method: 'POST' });
+      const j = await r.json();
+      if (j.ok) {
+        appendMsg('assistant', `Call ended. Summary synced to CRM (${j.call.outcome}): ${j.call.conversation_summary}`, `Webhook: ${j.call.webhook_status}`);
+      }
+      activeCallId = null;
+      document.getElementById('endBtn').style.display = 'none';
+      ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
+      document.getElementById('turnStatus').textContent = 'Call ended & summary synced via signed webhook.';
+      refreshAll();
+    }
+
+    function toggleAddLead() {
+      const box = document.getElementById('addLeadBox');
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    }
+
+    async function saveNewLead() {
+      showBanner('');
+      const name = document.getElementById('newLeadName').value.trim();
+      const phone = document.getElementById('newLeadPhone').value.trim();
+      if (!name || !phone) return showBanner('Please enter both Name and Phone (+91...) to add a lead.');
+      const payload = {
+        name,
+        phone,
+        company: document.getElementById('newLeadCompany').value.trim(),
+        interested_in: document.getElementById('newLeadInterest').value.trim(),
+        previous_summary: document.getElementById('newLeadSummary').value.trim(),
+        crm_source: 'CRM Demo'
+      };
+      const r = await fetch('/api/crm/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const j = await r.json();
+      if (!j.ok) return showBanner(j.detail || 'Could not save lead.');
+      ['newLeadName', 'newLeadPhone', 'newLeadCompany', 'newLeadInterest', 'newLeadSummary'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('addLeadBox').style.display = 'none';
+      loadLeads();
+    }
+
+    async function refreshAll() {
+      await loadHealth();
+      await Promise.all([loadLeads(), loadCalls(), loadWebhooks()]);
+    }
+    refreshAll();
+  </script>
+</body>
+</html>
