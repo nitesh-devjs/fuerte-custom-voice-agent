@@ -16,6 +16,7 @@ STOPWORDS = {
     "with", "what", "which", "who", "where", "how", "can", "you", "your", "me", "my",
     "we", "us", "our", "do", "does", "tell", "about", "please", "give", "ka", "ki",
     "ke", "hai", "hain", "kya", "mein", "me", "batao", "bataiye", "aap", "aapka", "aapki",
+    "hindi", "english", "gujarati", "baat", "karo", "kaise", "banate", "one", "quick", "fact",
 }
 
 
@@ -93,10 +94,10 @@ class LocalRAGEngine:
                 denom = tf + k1 * (1 - b + b * dl / self.avgdl)
                 score += self.idf.get(qt, 0.5) * ((tf * (k1 + 1)) / denom)
 
-            # Explicit keyword phrase boost (crucial for product names like "billing sphere", "fd crm", "aapka care")
+            # Explicit keyword phrase boost with word boundaries (so 'ui' never matches 'quick' and 'ai' never matches 'chai'!)
             for kw in doc.get("keywords", []):
                 kw_l = kw.lower()
-                if kw_l and kw_l in q_raw:
+                if kw_l and re.search(rf"\b{re.escape(kw_l)}\b", q_raw):
                     score += 3.5 if " " in kw_l else 2.2
 
             if score >= min_score:

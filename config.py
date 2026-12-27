@@ -75,3 +75,8 @@ CRM_API_KEY = os.getenv("CRM_API_KEY", "")  # Optional: enforce X-CRM-Key header
 ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Riya")
 COMPANY_NAME = os.getenv("COMPANY_NAME", "Fuerte Developers Pvt. Ltd.")
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
+
+# Optional 24/7 free-tier open-weight backup (Cloudflare Workers AI — NO Gemini/Groq/OpenAI, NO credit card)
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
+CF_AI_MODEL = os.getenv("CF_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct").strip()
