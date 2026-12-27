@@ -35,6 +35,7 @@ from twilio_bridge import (
     place_twilio_outbound_call,
 )
 from voice_pipeline import SelfHostedVoicePipeline
+from voice_tts import synthesize_neural_audio, tts_capabilities
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -217,9 +218,42 @@ def health():
         "rag_kb_chunks": len(rag_engine.docs),
         "local_llm": llm_engine.check_local_llm(),
         "voice_pipeline": voice_pipeline.capabilities(),
+        "tts": tts_capabilities(),
         "asterisk_audiosocket_port": config.AUDIOSOCKET_PORT,
         "db_path": str(config.DB_PATH.name),
     }
+
+
+def _normalize_phone(raw: str) -> str:
+    p = (raw or "").strip().replace(" ", "").replace("-", "")
+    if not p:
+        return p
+    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 10 and p.isdigit() and p[0] in "6789":
+        return f"+91{p}"
+    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 12 and p.startswith("91") and p.isdigit():
+        return f"+{p}"
+    return p
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=900)
+    lang: str = Field(default="en")
+
+
+@app.get("/api/tts")
+async def tts_get(text: str, lang: str = "en"):
+    audio, media_type, engine = await synthesize_neural_audio(text, lang)
+    if not audio:
+        raise HTTPException(status_code=503, detail="Neural TTS unavailable")
+    return Response(content=audio, media_type=media_type, headers={"X-TTS-Engine": engine, "Cache-Control": "public, max-age=300"})
+
+
+@app.post("/api/tts")
+async def tts_post(body: TTSRequest):
+    audio, media_type, engine = await synthesize_neural_audio(body.text, body.lang)
+    if not audio:
+        raise HTTPException(status_code=503, detail="Neural TTS unavailable")
+    return Response(content=audio, media_type=media_type, headers={"X-TTS-Engine": engine})
 
 
 @app.post("/api/rag/query")
@@ -235,7 +269,9 @@ def list_leads():
 
 @app.post("/api/crm/leads", dependencies=[Depends(verify_crm_key)])
 def create_or_update_lead(body: LeadCreateRequest):
-    lead = crm_store.upsert_lead(body.model_dump())
+    data = body.model_dump()
+    data["phone"] = _normalize_phone(data.get("phone", ""))
+    lead = crm_store.upsert_lead(data)
     return {"ok": True, "lead": lead}
 
 
@@ -248,7 +284,7 @@ def call_lead(body: CallLeadRequest, request: Request):
         if found:
             lead_data = dict(found)
 
-    phone = body.phone or lead_data.get("phone") or ""
+    phone = _normalize_phone(body.phone or lead_data.get("phone") or "")
     if not phone:
         raise HTTPException(status_code=400, detail="Lead phone not found. Pass a valid lead_id or phone in payload.")
 

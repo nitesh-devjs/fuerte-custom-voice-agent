@@ -44,6 +44,13 @@ PIPER_VOICE_EN = os.getenv("PIPER_VOICE_EN", "")
 PIPER_VOICE_HI = os.getenv("PIPER_VOICE_HI", "")
 VAD_THRESHOLD = float(os.getenv("VAD_THRESHOLD", "0.5"))
 
+# Natural Neural TTS settings (100% self-hosted GPU TTS preferred; edge-tts zero-GPU fallback)
+SELF_HOSTED_TTS_URL = os.getenv("SELF_HOSTED_TTS_URL", "").rstrip("/")
+EDGE_TTS_VOICE_EN = os.getenv("EDGE_TTS_VOICE_EN", "en-IN-NeerjaExpressiveNeural")
+EDGE_TTS_VOICE_HI = os.getenv("EDGE_TTS_VOICE_HI", "hi-IN-SwaraNeural")
+TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "false").lower() == "true"
+AUTO_ADD_IN_COUNTRY_CODE = os.getenv("AUTO_ADD_IN_COUNTRY_CODE", "true").lower() == "true"
+
 # Twilio-free Asterisk AudioSocket SIP bridge (for future Indian SIP Trunk)
 AUDIOSOCKET_HOST = os.getenv("AUDIOSOCKET_HOST", "0.0.0.0")
 AUDIOSOCKET_PORT = int(os.getenv("AUDIOSOCKET_PORT", "9092"))

@@ -1,0 +1,135 @@
+"""Natural Neural Indian Voice TTS Layer (English + Hindi) — Zero Paid API Keys.
+
+Priority order:
+1. SELF_HOSTED_TTS_URL (100% independent Kokoro-82M / Piper running on Colab Free T4 or company GPU)
+2. edge-tts free neural fallback (en-IN-NeerjaExpressiveNeural / hi-IN-SwaraNeural) — runs on CPU / Render Free
+"""
+
+import asyncio
+import hashlib
+import io
+import json
+import urllib.error
+import urllib.request
+from collections import OrderedDict
+from typing import Dict, Optional, Tuple
+
+import config
+
+try:
+    import edge_tts  # type: ignore
+
+    _HAS_EDGE_TTS = True
+except ImportError:
+    edge_tts = None
+    _HAS_EDGE_TTS = False
+
+_MAX_CACHE = 40
+_AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
+
+
+def tts_capabilities() -> Dict:
+    return {
+        "self_hosted_gpu_tts_configured": bool(config.SELF_HOSTED_TTS_URL),
+        "self_hosted_tts_url_set": bool(config.SELF_HOSTED_TTS_URL),
+        "edge_tts_installed": _HAS_EDGE_TTS,
+        "voice_en": config.EDGE_TTS_VOICE_EN,
+        "voice_hi": config.EDGE_TTS_VOICE_HI,
+        "active_mode": (
+            "self_hosted_gpu_tts"
+            if config.SELF_HOSTED_TTS_URL
+            else ("edge_tts_neural_cpu" if _HAS_EDGE_TTS else "browser_speech_fallback")
+        ),
+    }
+
+
+def _cache_get(key: str) -> Optional[Tuple[bytes, str, str]]:
+    val = _AUDIO_CACHE.get(key)
+    if val is not None:
+        _AUDIO_CACHE.move_to_end(key)
+    return val
+
+
+def _cache_set(key: str, val: Tuple[bytes, str, str]) -> None:
+    _AUDIO_CACHE[key] = val
+    _AUDIO_CACHE.move_to_end(key)
+    while len(_AUDIO_CACHE) > _MAX_CACHE:
+        _AUDIO_CACHE.popitem(last=False)
+
+
+def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, str]]:
+    if not config.SELF_HOSTED_TTS_URL:
+        return None
+    payload = json.dumps({"text": text, "lang": "hi" if language == "hi" else "en"}).encode("utf-8")
+    req = urllib.request.Request(
+        f"{config.SELF_HOSTED_TTS_URL}/tts",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            audio = resp.read()
+            ctype = resp.headers.get("Content-Type", "audio/wav")
+            if audio and len(audio) > 100:
+                return audio, ctype
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    return None
+
+
+async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
+    if not _HAS_EDGE_TTS or edge_tts is None:
+        return None
+    voices = (
+        [config.EDGE_TTS_VOICE_HI, "hi-IN-SwaraNeural", "hi-IN-MadhurNeural"]
+        if language == "hi"
+        else [config.EDGE_TTS_VOICE_EN, "en-IN-NeerjaNeural", "en-US-AriaNeural"]
+    )
+    seen = set()
+    for voice in voices:
+        if not voice or voice in seen:
+            continue
+        seen.add(voice)
+        try:
+            buf = io.BytesIO()
+            comm = edge_tts.Communicate(text=text, voice=voice, rate="+2%")
+            async for chunk in comm.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    buf.write(chunk["data"])
+            data = buf.getvalue()
+            if data and len(data) > 200:
+                return data
+        except Exception:
+            continue
+    return None
+
+
+async def synthesize_neural_audio(text: str, language: str = "en") -> Tuple[Optional[bytes], str, str]:
+    """Return (audio_bytes, media_type, engine_label)."""
+    clean = (text or "").strip()
+    if not clean:
+        return None, "", "empty"
+    if len(clean) > 900:
+        clean = clean[:900]
+    lang = "hi" if language == "hi" else "en"
+    ckey = hashlib.sha256(f"{config.SELF_HOSTED_TTS_URL}|{lang}|{clean}".encode("utf-8")).hexdigest()[:24]
+    hit = _cache_get(ckey)
+    if hit:
+        return hit[0], hit[1], f"{hit[2]}_cached"
+
+    # 1. Prefer 100% self-hosted GPU TTS (Kokoro-82M / Piper on Colab Free T4 or company GPU)
+    if config.SELF_HOSTED_TTS_URL:
+        res = await asyncio.to_thread(_fetch_self_hosted_tts, clean, lang)
+        if res:
+            audio, ctype = res
+            _cache_set(ckey, (audio, ctype, "self_hosted_gpu_tts"))
+            return audio, ctype, "self_hosted_gpu_tts"
+
+    # 2. Instant zero-GPU neural Indian voice fallback (no API key, no Gemini/Groq/OpenAI)
+    mp3 = await _synthesize_edge_tts(clean, lang)
+    if mp3:
+        _cache_set(ckey, (mp3, "audio/mpeg", "edge_tts_neural"))
+        return mp3, "audio/mpeg", "edge_tts_neural"
+
+    return None, "", "unavailable"
