@@ -114,7 +114,7 @@
             <span id="activeTitle">Live AI Call Simulator</span>
             <button id="endBtn" class="btn btn-red" style="display:none; padding:5px 10px; font-size:12px;" onclick="endActiveCall()">End &amp; Sync CRM</button>
           </h2>
-          <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click "📞 Demo Call" on the left — the agent automatically loads the customer's name, company &amp; previous conversation summary.</div>
+          <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click "📞 Call Phone" or "💬 Chat Only" on the left — Riya automatically loads the customer's name, company &amp; previous conversation summary with natural neural Indian voice.</div>
           <div id="errorBanner" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); color:#fecaca; border-radius:8px; padding:8px 12px; font-size:12px; margin-bottom:8px;"></div>
           <div class="chat-box" id="chatBox">
             <div class="empty">Ready to start a 1-click AI call...</div>
@@ -140,6 +140,7 @@
     let activeCallLang = 'en';
     let twilioConfigured = false;
     let livePollTimer = null;
+    let activeAudio = null;
     const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
     function showBanner(msg) {
@@ -150,14 +151,35 @@
       el.style.display = 'block';
     }
 
-    function speakText(text, lang) {
+    function fallbackBrowserSpeak(text, lang) {
       if (!('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+        const want = lang === 'hi' ? 'hi-IN' : 'en-IN';
+        u.lang = want;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const preferred = voices.find(v => v.lang === want && /natural|neural|google|microsoft/i.test(v.name))
+          || voices.find(v => v.lang === want)
+          || voices.find(v => v.lang.startsWith(lang === 'hi' ? 'hi' : 'en') && /natural|neural|google/i.test(v.name));
+        if (preferred) u.voice = preferred;
+        u.rate = 1.02;
         window.speechSynthesis.speak(u);
       } catch {}
+    }
+
+    async function speakText(text, lang) {
+      try {
+        if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        const url = `/api/tts?lang=${encodeURIComponent(lang === 'hi' ? 'hi' : 'en')}&text=${encodeURIComponent(text)}`;
+        const audio = new Audio(url);
+        activeAudio = audio;
+        audio.onerror = () => fallbackBrowserSpeak(text, lang);
+        await audio.play();
+      } catch {
+        fallbackBrowserSpeak(text, lang);
+      }
     }
 
     async function loadHealth() {
@@ -173,9 +195,16 @@
       const twBadge = h.twilio_configured
         ? `<span class="badge b-ok">Twilio Ready (${esc(h.twilio_mode)})</span>`
         : `<span class="badge b-warn">Twilio: Add keys in .env to dial real SIM</span>`;
+      const ttsMode = h.tts?.active_mode || 'browser_speech_fallback';
+      const ttsBadge = ttsMode === 'self_hosted_gpu_tts'
+        ? `<span class="badge b-ok">Voice: Self-Hosted Kokoro/GPU TTS</span>`
+        : (ttsMode === 'edge_tts_neural_cpu'
+            ? `<span class="badge b-ok">Voice: Neural Indian (EN/HI)</span>`
+            : `<span class="badge b-warn">Voice: Browser Fallback</span>`);
       document.getElementById('healthBadges').innerHTML = [
         `<span class="badge b-ok">Zero 3rd-Party AI APIs</span>`,
         twBadge,
+        ttsBadge,
         `<span class="badge b-ok">RAG KB: ${h.rag_kb_chunks} chunks</span>`,
         llmBadge,
         vadBadge,
