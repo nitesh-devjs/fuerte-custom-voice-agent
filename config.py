@@ -32,6 +32,7 @@ PORT = int(os.getenv("AGENT_PORT", "8080"))
 LLM_BACKEND = os.getenv("LLM_BACKEND", "ollama").lower()  # ollama | openai_local | fallback
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
+OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "")
 LOCAL_VLLM_URL = os.getenv("LOCAL_VLLM_URL", "http://127.0.0.1:8000/v1").rstrip("/")
 LOCAL_VLLM_MODEL = os.getenv("LOCAL_VLLM_MODEL", "fuerte-qwen2.5-7b")
 LLM_TIMEOUT_SEC = float(os.getenv("LLM_TIMEOUT_SEC", "12"))
@@ -46,6 +47,7 @@ VAD_THRESHOLD = float(os.getenv("VAD_THRESHOLD", "0.5"))
 
 # Natural Neural TTS settings (100% self-hosted GPU TTS preferred; edge-tts zero-GPU fallback)
 SELF_HOSTED_TTS_URL = os.getenv("SELF_HOSTED_TTS_URL", "").rstrip("/")
+SELF_HOSTED_TTS_API_KEY = os.getenv("SELF_HOSTED_TTS_API_KEY", "")
 EDGE_TTS_VOICE_EN = os.getenv("EDGE_TTS_VOICE_EN", "en-IN-NeerjaExpressiveNeural")
 EDGE_TTS_VOICE_HI = os.getenv("EDGE_TTS_VOICE_HI", "hi-IN-SwaraNeural")
 TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "false").lower() == "true"

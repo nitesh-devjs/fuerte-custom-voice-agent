@@ -97,8 +97,10 @@ class LocalLLMEngine:
                 return {"reachable": False, "backend": "vllm_local", "url": config.LOCAL_VLLM_URL, "model": config.LOCAL_VLLM_MODEL}
 
         url = f"{config.OLLAMA_BASE_URL}/api/tags"
+        headers = {"Authorization": f"Bearer {config.OLLAMA_API_KEY}"} if config.OLLAMA_API_KEY else {}
         try:
-            with urllib.request.urlopen(url, timeout=1.5) as resp:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 models = [m.get("name", "") for m in data.get("models", [])]
                 return {"reachable": True, "backend": "ollama", "url": config.OLLAMA_BASE_URL, "model": config.OLLAMA_MODEL, "installed_models": models}
@@ -164,7 +166,10 @@ class LocalLLMEngine:
         req = urllib.request.Request(
             f"{config.OLLAMA_BASE_URL}/api/chat",
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                **({"Authorization": f"Bearer {config.OLLAMA_API_KEY}"} if config.OLLAMA_API_KEY else {}),
+            },
             method="POST",
         )
         try:

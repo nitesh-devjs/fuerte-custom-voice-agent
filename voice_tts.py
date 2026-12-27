@@ -64,7 +64,10 @@ def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, st
     req = urllib.request.Request(
         f"{config.SELF_HOSTED_TTS_URL}/tts",
         data=payload,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            **({"Authorization": f"Bearer {config.SELF_HOSTED_TTS_API_KEY}"} if config.SELF_HOSTED_TTS_API_KEY else {}),
+        },
         method="POST",
     )
     try:
