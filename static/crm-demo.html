@@ -188,7 +188,9 @@
       twilioConfigured = Boolean(h.twilio_configured);
       const llmBadge = h.local_llm.reachable
         ? `<span class="badge b-ok">LLM: ${esc(h.local_llm.backend)} (${esc(h.local_llm.model)})</span>`
-        : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer (Start Ollama for Qwen2.5)</span>`;
+        : (h.local_llm.cf_backup_configured
+            ? `<span class="badge b-ok">LLM: 24/7 Open-Weight AI (${esc((h.local_llm.cf_model || 'llama-3.1-8b').split('/').pop())})</span>`
+            : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer (Start Ollama for Qwen2.5)</span>`);
       const vadBadge = h.voice_pipeline.gpu_cuda_available
         ? `<span class="badge b-ok">GPU CUDA Ready</span>`
         : `<span class="badge b-warn">CPU Dev Mode (Add GPU for &lt;1s SIP)</span>`;
