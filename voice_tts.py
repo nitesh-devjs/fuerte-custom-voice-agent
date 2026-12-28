@@ -112,18 +112,6 @@ def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, st
 
 
 async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
-    # 2. Fast ~0.5s Cloudflare Aura-1 English neural voice (24/7 serverless edge, zero extra signup)
-    if lang == "en" and config.CF_ACCOUNT_ID and config.CF_API_TOKEN:
-        res = await asyncio.to_thread(_fetch_cloudflare_aura_tts, clean, lang)
-        if res:
-            audio, ctype = res
-            _cache_set(ckey, (audio, ctype, "cloudflare_aura"))
-
-            async def _yield_cf() -> AsyncIterator[bytes]:
-                yield audio
-
-            return _yield_cf(), ctype, "cloudflare_aura"
-
     if not _HAS_EDGE_TTS or edge_tts is None:
         return None
     voices = (
