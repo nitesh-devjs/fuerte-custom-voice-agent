@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 import config
@@ -35,7 +35,7 @@ from twilio_bridge import (
     place_twilio_outbound_call,
 )
 from voice_pipeline import SelfHostedVoicePipeline
-from voice_tts import synthesize_neural_audio, tts_capabilities
+from voice_tts import stream_neural_audio, synthesize_neural_audio, tts_capabilities
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -242,10 +242,10 @@ class TTSRequest(BaseModel):
 
 @app.get("/api/tts")
 async def tts_get(text: str, lang: str = "en"):
-    audio, media_type, engine = await synthesize_neural_audio(text, lang)
-    if not audio:
+    gen, media_type, engine = await stream_neural_audio(text, lang)
+    if not gen:
         raise HTTPException(status_code=503, detail="Neural TTS unavailable")
-    return Response(content=audio, media_type=media_type, headers={"X-TTS-Engine": engine, "Cache-Control": "public, max-age=300"})
+    return StreamingResponse(gen, media_type=media_type, headers={"X-TTS-Engine": engine, "Cache-Control": "public, max-age=300"})
 
 
 @app.post("/api/tts")

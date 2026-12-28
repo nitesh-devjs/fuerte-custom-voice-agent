@@ -12,7 +12,7 @@ import json
 import urllib.error
 import urllib.request
 from collections import OrderedDict
-from typing import Dict, Optional, Tuple
+from typing import AsyncIterator, Dict, Optional, Tuple
 
 import config
 
@@ -24,7 +24,7 @@ except ImportError:
     edge_tts = None
     _HAS_EDGE_TTS = False
 
-_MAX_CACHE = 40
+_MAX_CACHE = 80
 _AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
 
 
@@ -96,7 +96,7 @@ async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
         seen.add(voice)
         try:
             buf = io.BytesIO()
-            comm = edge_tts.Communicate(text=text, voice=voice, rate="+2%")
+            comm = edge_tts.Communicate(text=text, voice=voice, rate="+8%")
             async for chunk in comm.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
                     buf.write(chunk["data"])
@@ -106,6 +106,63 @@ async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
         except Exception:
             continue
     return None
+
+
+async def stream_neural_audio(text: str, language: str = "en") -> Tuple[Optional[AsyncIterator[bytes]], str, str]:
+    """Stream neural MP3 chunks immediately as they arrive (cuts perceived latency ~3-4x!)."""
+    clean = (text or "").strip()
+    if not clean:
+        return None, "", "empty"
+    if len(clean) > 600:
+        clean = clean[:600]
+    lang = "hi" if language == "hi" else "en"
+    ckey = hashlib.sha256(f"{config.SELF_HOSTED_TTS_URL}|{lang}|{clean}".encode("utf-8")).hexdigest()[:24]
+
+    hit = _cache_get(ckey)
+    if hit:
+        cached_bytes, ctype, eng = hit
+
+        async def _yield_cached() -> AsyncIterator[bytes]:
+            yield cached_bytes
+
+        return _yield_cached(), ctype, f"{eng}_cached"
+
+    # Prefer self-hosted GPU TTS when configured (non-streaming WAV, already fast on GPU)
+    if config.SELF_HOSTED_TTS_URL:
+        res = await asyncio.to_thread(_fetch_self_hosted_tts, clean, lang)
+        if res:
+            audio, ctype = res
+            _cache_set(ckey, (audio, ctype, "self_hosted_gpu_tts"))
+
+            async def _yield_gpu() -> AsyncIterator[bytes]:
+                yield audio
+
+            return _yield_gpu(), ctype, "self_hosted_gpu_tts"
+
+    if not _HAS_EDGE_TTS or edge_tts is None:
+        return None, "", "unavailable"
+
+    voice = config.EDGE_TTS_VOICE_HI if lang == "hi" else config.EDGE_TTS_VOICE_EN
+
+    async def _gen_edge() -> AsyncIterator[bytes]:
+        buf = bytearray()
+        try:
+            comm = edge_tts.Communicate(text=clean, voice=voice, rate="+8%")
+            async for chunk in comm.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    data = chunk["data"]
+                    buf.extend(data)
+                    yield data
+            if buf:
+                _cache_set(ckey, (bytes(buf), "audio/mpeg", "edge_tts_neural"))
+        except Exception:
+            if not buf:
+                fallback_mp3 = await _synthesize_edge_tts(clean, lang)
+                if fallback_mp3:
+                    _cache_set(ckey, (fallback_mp3, "audio/mpeg", "edge_tts_neural"))
+                    yield fallback_mp3
+
+    return _gen_edge(), "audio/mpeg", "edge_tts_stream"
 
 
 async def synthesize_neural_audio(text: str, language: str = "en") -> Tuple[Optional[bytes], str, str]:

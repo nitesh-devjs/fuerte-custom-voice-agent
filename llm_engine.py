@@ -136,7 +136,7 @@ class LocalLLMEngine:
             "VERIFIED FUERTE DEVELOPERS KNOWLEDGE BASE (USE ONLY IF RELEVANT TO THE QUESTION):\n"
             f"{rag_context or 'No specific Fuerte KB chunk matched — answer naturally from general knowledge.'}\n\n"
             "CONVERSATION STYLE (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
-            "- Speak warmly in 1 to 2 crisp, natural sentences (about 20-45 words max). No markdown, bullet points, emojis, quotes, or robotic lists.\n"
+            "- Speak warmly and VERY crisply in 1 short spoken sentence (strictly 12-26 words max — quick phone-call style, never essays!). No markdown, bullet points, emojis, quotes, or robotic lists.\n"
             "- For ANY Fuerte Developers question (founders Aditya Prakash & Pooja Gangwani, services, SaaS products Billing Sphere/FD CRM/BOTLens/Aapka Care/Aapka Parking, offices Rajkot/Gurugram/Dubai/Canada Radhika Dasani, careers, pricing policy, contacts), answer strictly from the verified KB facts accurately.\n"
             "- For ANY general or random question (science, math, travel, food, coding, advice, jokes), answer directly, accurately, and naturally — do NOT ignore it or force unrelated Fuerte product text.\n"
             "- When listing services or products broadly, speak naturally without saying counts like '5 main services'.\n"
@@ -170,7 +170,7 @@ class LocalLLMEngine:
             "messages": messages,
             "stream": False,
             "keep_alive": "60m",
-            "options": {"temperature": 0.4, "num_predict": 140},
+            "options": {"temperature": 0.4, "num_predict": 85},
         }).encode("utf-8")
         req = urllib.request.Request(
             f"{config.OLLAMA_BASE_URL}/api/chat",
@@ -219,8 +219,8 @@ class LocalLLMEngine:
         url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_AI_MODEL}"
         payload = json.dumps({
             "messages": messages,
-            "max_tokens": 150,
-            "temperature": 0.45,
+            "max_tokens": 75,
+            "temperature": 0.4,
         }).encode("utf-8")
         req = urllib.request.Request(
             url,
