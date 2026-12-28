@@ -50,7 +50,7 @@ SELF_HOSTED_TTS_URL = os.getenv("SELF_HOSTED_TTS_URL", "").rstrip("/")
 SELF_HOSTED_TTS_API_KEY = os.getenv("SELF_HOSTED_TTS_API_KEY", "")
 EDGE_TTS_VOICE_EN = os.getenv("EDGE_TTS_VOICE_EN", "en-IN-NeerjaExpressiveNeural")
 EDGE_TTS_VOICE_HI = os.getenv("EDGE_TTS_VOICE_HI", "hi-IN-SwaraNeural")
-TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "true").lower() == "true"
+TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "false").lower() == "true"
 AUTO_ADD_IN_COUNTRY_CODE = os.getenv("AUTO_ADD_IN_COUNTRY_CODE", "true").lower() == "true"
 
 # Twilio-free Asterisk AudioSocket SIP bridge (for future Indian SIP Trunk)
@@ -80,5 +80,6 @@ DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
 CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
 CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
 CF_AI_MODEL = os.getenv("CF_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct").strip()
+CF_TTS_ENABLED = os.getenv("CF_TTS_ENABLED", "false").lower() == "true"
 CF_TTS_MODEL = os.getenv("CF_TTS_MODEL", "@cf/deepgram/aura-1").strip()
 CF_TTS_SPEAKER = os.getenv("CF_TTS_SPEAKER", "luna").strip()

@@ -220,7 +220,7 @@ class LocalLLMEngine:
         url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_AI_MODEL}"
         payload = json.dumps({
             "messages": messages,
-            "max_tokens": 100,
+            "max_tokens": 145,
             "temperature": 0.4,
         }).encode("utf-8")
         req = urllib.request.Request(
