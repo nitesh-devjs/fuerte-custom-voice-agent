@@ -29,16 +29,20 @@ _AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
 
 
 def tts_capabilities() -> Dict:
+    cf_tts = bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
     return {
         "self_hosted_gpu_tts_configured": bool(config.SELF_HOSTED_TTS_URL),
         "self_hosted_tts_url_set": bool(config.SELF_HOSTED_TTS_URL),
+        "cloudflare_aura_ready": cf_tts,
+        "cf_tts_model": config.CF_TTS_MODEL,
+        "cf_tts_speaker": config.CF_TTS_SPEAKER,
         "edge_tts_installed": _HAS_EDGE_TTS,
         "voice_en": config.EDGE_TTS_VOICE_EN,
         "voice_hi": config.EDGE_TTS_VOICE_HI,
         "active_mode": (
             "self_hosted_gpu_tts"
             if config.SELF_HOSTED_TTS_URL
-            else ("edge_tts_neural_cpu" if _HAS_EDGE_TTS else "browser_speech_fallback")
+            else ("cloudflare_aura_plus_edge_hi" if cf_tts else ("edge_tts_neural_cpu" if _HAS_EDGE_TTS else "browser_speech_fallback"))
         ),
     }
 
@@ -55,6 +59,32 @@ def _cache_set(key: str, val: Tuple[bytes, str, str]) -> None:
     _AUDIO_CACHE.move_to_end(key)
     while len(_AUDIO_CACHE) > _MAX_CACHE:
         _AUDIO_CACHE.popitem(last=False)
+
+
+def _fetch_cloudflare_aura_tts(text: str, language: str) -> Optional[Tuple[bytes, str]]:
+    """Fast ~0.5s 24/7 English neural voice via existing Cloudflare Workers AI account (falls back on Hindi)."""
+    if language == "hi" or not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN and config.CF_TTS_MODEL):
+        return None
+    url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_TTS_MODEL}"
+    payload = json.dumps({"text": text, "speaker": config.CF_TTS_SPEAKER or "luna"}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {config.CF_API_TOKEN}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            audio = resp.read()
+            ctype = resp.headers.get("Content-Type", "audio/mpeg")
+            if audio and len(audio) > 500:
+                return audio, ctype
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+    return None
 
 
 def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, str]]:
@@ -82,6 +112,18 @@ def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, st
 
 
 async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
+    # 2. Fast ~0.5s Cloudflare Aura-1 English neural voice (24/7 serverless edge, zero extra signup)
+    if lang == "en" and config.CF_ACCOUNT_ID and config.CF_API_TOKEN:
+        res = await asyncio.to_thread(_fetch_cloudflare_aura_tts, clean, lang)
+        if res:
+            audio, ctype = res
+            _cache_set(ckey, (audio, ctype, "cloudflare_aura"))
+
+            async def _yield_cf() -> AsyncIterator[bytes]:
+                yield audio
+
+            return _yield_cf(), ctype, "cloudflare_aura"
+
     if not _HAS_EDGE_TTS or edge_tts is None:
         return None
     voices = (
@@ -139,6 +181,18 @@ async def stream_neural_audio(text: str, language: str = "en") -> Tuple[Optional
 
             return _yield_gpu(), ctype, "self_hosted_gpu_tts"
 
+    # 2. Fast ~0.5s Cloudflare Aura-1 English neural voice (24/7 serverless edge, zero extra signup)
+    if lang == "en" and config.CF_ACCOUNT_ID and config.CF_API_TOKEN:
+        res = await asyncio.to_thread(_fetch_cloudflare_aura_tts, clean, lang)
+        if res:
+            audio, ctype = res
+            _cache_set(ckey, (audio, ctype, "cloudflare_aura"))
+
+            async def _yield_cf() -> AsyncIterator[bytes]:
+                yield audio
+
+            return _yield_cf(), ctype, "cloudflare_aura"
+
     if not _HAS_EDGE_TTS or edge_tts is None:
         return None, "", "unavailable"
 
@@ -186,10 +240,36 @@ async def synthesize_neural_audio(text: str, language: str = "en") -> Tuple[Opti
             _cache_set(ckey, (audio, ctype, "self_hosted_gpu_tts"))
             return audio, ctype, "self_hosted_gpu_tts"
 
-    # 2. Instant zero-GPU neural Indian voice fallback (no API key, no Gemini/Groq/OpenAI)
+    # 2. Fast ~0.5s Cloudflare Aura-1 English neural voice
+    if lang == "en" and config.CF_ACCOUNT_ID and config.CF_API_TOKEN:
+        res = await asyncio.to_thread(_fetch_cloudflare_aura_tts, clean, lang)
+        if res:
+            audio, ctype = res
+            _cache_set(ckey, (audio, ctype, "cloudflare_aura"))
+            return audio, ctype, "cloudflare_aura"
+
+    # 3. Instant zero-GPU neural Indian voice fallback (no API key, no Gemini/Groq/OpenAI)
     mp3 = await _synthesize_edge_tts(clean, lang)
     if mp3:
         _cache_set(ckey, (mp3, "audio/mpeg", "edge_tts_neural"))
         return mp3, "audio/mpeg", "edge_tts_neural"
 
     return None, "", "unavailable"
+
+
+async def prewarm_phrase(text: str, language: str = "en") -> None:
+    """Pre-synthesize and cache common phrases in background for instant 0ms playback."""
+    try:
+        await synthesize_neural_audio(text, language)
+    except Exception:
+        pass
+
+
+async def prewarm_common_phrases() -> None:
+    phrases = [
+        ("Hello Rahul Sharma, this is Riya from Fuerte Developers calling about Billing Sphere POS. How can I help you today?", "en"),
+        ("Yes, I can hear you clearly! Go ahead — how can I help you today?", "en"),
+        ("Thank you for speaking with Fuerte Developers! Have a great day!", "en"),
+    ]
+    for txt, lang in phrases:
+        await prewarm_phrase(txt, lang)

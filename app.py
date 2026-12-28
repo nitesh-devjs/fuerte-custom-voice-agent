@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -35,7 +35,7 @@ from twilio_bridge import (
     place_twilio_outbound_call,
 )
 from voice_pipeline import SelfHostedVoicePipeline
-from voice_tts import stream_neural_audio, synthesize_neural_audio, tts_capabilities
+from voice_tts import prewarm_common_phrases, prewarm_phrase, stream_neural_audio, synthesize_neural_audio, tts_capabilities
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -70,6 +70,7 @@ async def lifespan(_app: FastAPI):
         await audiosocket_server.start()
     except OSError as exc:
         print(f"Note: AudioSocket port {config.AUDIOSOCKET_PORT} skipped ({exc})")
+    asyncio.create_task(prewarm_common_phrases())
     yield
     await audiosocket_server.close()
 
@@ -276,7 +277,7 @@ def create_or_update_lead(body: LeadCreateRequest):
 
 
 @app.post("/api/crm/call-lead", dependencies=[Depends(verify_crm_key)])
-def call_lead(body: CallLeadRequest, request: Request):
+def call_lead(body: CallLeadRequest, request: Request, background_tasks: BackgroundTasks):
     """1-Click CRM Call Trigger: passes lead_id OR full lead payload + previous summary — zero manual phone typing."""
     lead_data: Dict = {}
     if body.lead_id:
@@ -337,6 +338,7 @@ def call_lead(body: CallLeadRequest, request: Request):
         sip_status = "ready_for_asterisk_originate"
     else:
         sip_status = "browser_demo_active"
+        background_tasks.add_task(prewarm_phrase, greeting, start_lang)
 
     return {
         "ok": True,
