@@ -200,9 +200,11 @@
       const ttsMode = h.tts?.active_mode || 'browser_speech_fallback';
       const ttsBadge = ttsMode === 'self_hosted_gpu_tts'
         ? `<span class="badge b-ok">Voice: Self-Hosted Kokoro/GPU TTS</span>`
-        : (ttsMode === 'edge_tts_neural_cpu'
-            ? `<span class="badge b-ok">Voice: Neural Indian (EN/HI)</span>`
-            : `<span class="badge b-warn">Voice: Browser Fallback</span>`);
+        : (ttsMode === 'cloudflare_aura_plus_edge_hi'
+            ? `<span class="badge b-ok">Voice: Fast Neural 24/7 (Aura + Hindi)</span>`
+            : (ttsMode === 'edge_tts_neural_cpu'
+                ? `<span class="badge b-ok">Voice: Neural Indian (EN/HI)</span>`
+                : `<span class="badge b-warn">Voice: Browser Fallback</span>`));
       document.getElementById('healthBadges').innerHTML = [
         `<span class="badge b-ok">Zero 3rd-Party AI APIs</span>`,
         twBadge,
