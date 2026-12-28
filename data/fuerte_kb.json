@@ -3,136 +3,160 @@
     "id": "overview",
     "category": "company",
     "title": "Fuerte Developers Company Overview",
-    "keywords": ["fuerte", "company", "about", "overview", "founded", "2017", "experience", "clients", "team", "website", "who are you"],
-    "content_en": "Fuerte Developers Pvt. Ltd. (fuertedevelopers.com), founded in 2017, is a full-service Indian digital marketing, branding, custom software, mobile app, and enterprise IT solutions company with 10+ years of experience, 10,000+ happy clients, and a 100+ member multidisciplinary team.",
-    "content_hi": "Fuerte Developers Pvt. Ltd. (fuertedevelopers.com) 2017 में स्थापित एक प्रमुख डिजिटल मार्केटिंग, ब्रांडिंग, कस्टम सॉफ्टवेयर, मोबाइल ऐप और एंटरप्राइज IT कंपनी है, जिसके पास 10+ साल का अनुभव, 10,000+ खुश क्लाइंट्स और 100+ एक्सपर्ट टीम है।"
+    "keywords": ["fuerte", "company", "about", "overview", "founded", "foundation", "2016", "2017", "experience", "clients", "team", "website", "fuertedevelopers", "who are you", "ventures"],
+    "content_en": "Fuerte Developers Pvt. Ltd. (fuertedevelopers.in & fuertedevelopers.com), founded in 2017 by CEO Aditya Prakash (started in 2016), is an AI-powered growth marketing, IT, web/app/software development, branding, and business tax & legal solutions company with 8-10+ years of experience, 500+ projects across 25+ industries, 1,000+ to 10,000+ happy clients, and ventures including Fuerte Healthcare, Fuerte Krishna, Fuerte Retail, and Fuerte Exim.",
+    "content_hi": "Fuerte Developers Pvt. Ltd. (fuertedevelopers.in और fuertedevelopers.com) की स्थापना 2017 में CEO Aditya Prakash द्वारा हुई थी। यह एक AI-powered डिजिटल मार्केटिंग, IT, वेबसाइट/ऐप/सॉफ्टवेयर डेवलपमेंट, ब्रांडिंग और बिज़नेस टैक्स व लीगल सॉल्यूशंस कंपनी है, जिसने 25+ इंडस्ट्रीज़ में 500+ प्रोजेक्ट्स और हजारों क्लाइंट्स के लिए काम किया है।"
   },
   {
     "id": "leadership",
     "category": "leadership",
     "title": "Founders & Leadership",
-    "keywords": ["founder", "founders", "ceo", "director", "owner", "aditya", "prakash", "pooja", "gangwani", "co-founder", "leadership", "malik"],
-    "content_en": "Fuerte Developers was founded by Aditya Prakash (Founder & CEO — 'Innovation is at the heart of everything we build. We turn ideas into digital success.') and Co-Founder Pooja Gangwani (AI & Digital Marketing Business Growth Strategist with 9+ years of IT experience and BNI Rajkot member).",
-    "content_hi": "Fuerte Developers के Founder और CEO Aditya Prakash हैं, और Co-Founder Pooja Gangwani हैं (AI और Digital Marketing Business Growth Strategist, 9+ साल का अनुभव, BNI Rajkot सदस्य)।"
+    "keywords": ["founder", "founders", "foundation", "ceo", "director", "owner", "aditya", "prakash", "pooja", "gangwani", "co-founder", "leadership"],
+    "content_en": "Fuerte Developers was founded in 2017 by Aditya Prakash (Founder & CEO, Youngest Entrepreneur / Best CEO nominee) along with Co-Founder Pooja Gangwani (AI & Digital Marketing Business Growth Strategist with 9+ years of IT experience and BNI Rajkot member).",
+    "content_hi": "Fuerte Developers के Founder और CEO Aditya Prakash हैं (2017 में स्थापित), और Co-Founder Pooja Gangwani हैं (AI और Digital Marketing Business Growth Strategist, 9+ साल का अनुभव, BNI Rajkot सदस्य)।"
+  },
+  {
+    "id": "services_overview",
+    "category": "service",
+    "title": "Complete Services Overview (fuertedevelopers.in)",
+    "keywords": ["service", "services", "servicing", "what do you do", "kya kya", "all services", "offerings", "capabilities"],
+    "content_en": "Fuerte Developers provides four core service pillars: Digital Marketing (SEO, Local SEO, SMO, SMM, PPC, Google AdWords, Meta Ads, Email Marketing), Web, Mobile App, Customised Software and ERP Development, Branding & Creative Design (UI/UX, Logo, Product Packaging, Store & Food Cart Design, Flyers, T-Shirt Design, Videos), and Business Tax & Legal Solutions (GST, ITR, Business & Trademark Registration, DSC, Accounting, CIBIL Consultancy, Legal Court Work).",
+    "content_hi": "Fuerte Developers मुख्य रूप से चार सर्विसेस देती है: Digital Marketing (AI SEO, SMM, SMO, Google Ads, Meta Ads), Web, Mobile App, Customised Software व ERP Development, Branding & Creative Design (UI/UX, Logo, Packaging, Store व Food Cart Design, Video Ads), और Business Tax & Legal Solutions (GST/ITR, Company व Trademark Registration, DSC, Accounting, CIBIL व Legal Court Work)।"
+  },
+  {
+    "id": "products_overview",
+    "category": "product",
+    "title": "Complete Software & SaaS Products Overview",
+    "keywords": ["product", "products", "saas", "software", "business tool", "tools", "all products", "apps"],
+    "content_en": "Fuerte Developers builds proprietary SaaS products and apps: FAIDEPRO (global B2B/B2C zero-commission business engagement platform) and FAIDEPRO IMF, Billing Sphere & Billing Sphere POS, FD CRM + HRMS, BOTLens (360-degree face attendance kiosk), Aapka Care (clinic & doctor appointment management), Lab Testing CRM, Task Manager, Aapka Parking, Imagedoor (blogging platform), and Digital Card ($10/year business card).",
+    "content_hi": "Fuerte Developers के मुख्य सॉफ्टवेयर प्रोडक्ट्स हैं: FAIDEPRO व FAIDEPRO IMF, Billing Sphere POS, FD CRM + HRMS, BOTLens (फेस-रिकग्निशन अटेंडेंस), Aapka Care (क्लिनिक सॉफ्टवेयर), Lab Testing CRM, Task Manager, Aapka Parking, Imagedoor (ब्लॉगिंग प्लेटफॉर्म), और Digital Card।"
   },
   {
     "id": "service_digital_marketing",
     "category": "service",
     "title": "Digital Marketing, AI SEO & Performance Ads",
-    "keywords": ["service", "services", "digital marketing", "marketing", "seo", "ai seo", "google ads", "meta ads", "facebook ads", "instagram", "social media", "smm", "leads", "roi"],
-    "content_en": "Our Digital Marketing & Growth services include AI-powered SEO (On-page, Off-page, Technical SEO, Core Web Vitals, Schema, Local SEO / Google Business Profile), AI Search Optimization, Performance Marketing (Google Ads, Meta/Facebook/Instagram Ads, SKAGs, Advantage+), and Social Media Marketing across Instagram, Facebook, LinkedIn, YouTube, X, and Pinterest with transparent reporting.",
-    "content_hi": "हमारी Digital Marketing & Growth सर्विसेस में AI SEO (On-page, Off-page, Technical, Local SEO), AI Search Optimization, Google Ads, Meta/Facebook/Instagram Ads और Social Media Marketing शामिल हैं, पूरी transparent रिपोर्टिंग के साथ।"
+    "keywords": ["digital marketing", "marketing", "seo", "ai seo", "smo", "smm", "ppc", "google ads", "google adwords", "meta ads", "facebook marketing", "instagram marketing", "email marketing", "local seo", "leads", "roi"],
+    "content_en": "Our AI-powered Marketing & Growth services include SEO (On-page, Off-page, Technical, Local SEO), SMO, SMM across Facebook, Instagram, LinkedIn, YouTube, Pinterest and X, PPC Advertising (Google AdWords & Meta Ads), Email Marketing, and Buyer Persona strategy with transparent reporting.",
+    "content_hi": "हमारी Marketing & Growth सर्विसेस में AI SEO (On-page, Off-page, Technical, Local SEO), SMO, SMM, PPC Advertising (Google AdWords, Meta/Facebook/Instagram Ads), और Email Marketing शामिल हैं, पूरी transparent रिपोर्टिंग के साथ।"
   },
   {
     "id": "service_web_ecommerce",
     "category": "service",
-    "title": "Web & E-Commerce Development",
-    "keywords": ["website", "web", "development", "ecommerce", "e-commerce", "shopify", "woocommerce", "wordpress", "react", "nextjs", "node", "python", "php", "laravel", "store", "online store"],
-    "content_en": "We build custom responsive websites and e-commerce stores using React, Next.js, Node.js, Python, WordPress, PHP, Laravel, Shopify, and WooCommerce — complete with payment gateways, inventory sync, and mobile-first speed optimization.",
-    "content_hi": "हम React, Next.js, Node.js, Python, WordPress, PHP, Laravel, Shopify और WooCommerce पर तेज़, रिस्पॉन्सिव वेबसाइट्स और ई-कॉमर्स स्टोर्स (पेमेंट गेटवे व इन्वेंटरी के साथ) बनाते हैं।"
+    "title": "Web, Software & ERP Development",
+    "keywords": ["website", "web", "development", "ecommerce", "portfolio website", "shopify", "woocommerce", "magento", "wordpress", "react", "nextjs", "node", "python", "php", "laravel", "erp", "customise software", "custom software", "static", "dynamic", "landing page"],
+    "content_en": "We provide Custom Website Design (Static, Dynamic, Portfolio, Landing Pages, Website Revamp), eCommerce Development (Shopify, WooCommerce, Magento), IT Web Development (WordPress, Laravel, Core PHP, React, Next.js, Node.js, Python), Customised Software, and Enterprise ERP Development.",
+    "content_hi": "हम Static, Dynamic, Portfolio और E-Commerce वेबसाइट्स (Shopify, WooCommerce, Magento, WordPress, Laravel, Core PHP, React/Python) के साथ Customised Software और ERP Development करते हैं।"
   },
   {
     "id": "service_mobile_apps",
     "category": "service",
     "title": "Mobile App Development",
-    "keywords": ["app", "mobile", "android", "ios", "flutter", "react native", "play store", "app store", "application"],
-    "content_en": "We develop native Android & iOS apps and cross-platform Flutter and React Native applications, including Play Store & App Store deployment, offline sync, push notifications, and CRM/logistics API integrations.",
-    "content_hi": "हम Android, iOS, Flutter और React Native मोबाइल ऐप्स बनाते हैं — Play Store/App Store डिप्लॉयमेंट, ऑफलाइन सिंक, पुश नोटिफिकेशन और CRM API इंटीग्रेशन के साथ।"
+    "keywords": ["app", "mobile app", "android", "ios", "hybrid app", "flutter", "react native", "play store", "app store", "application"],
+    "content_en": "We develop native Android apps, iOS apps, Hybrid mobile apps, Flutter and React Native applications, including Play Store & App Store deployment, offline sync, push notifications, and CRM/ERP API integrations.",
+    "content_hi": "हम Android, iOS, Hybrid, Flutter और React Native मोबाइल ऐप्स बनाते हैं — Play Store/App Store डिप्लॉयमेंट और CRM API इंटीग्रेशन के साथ।"
   },
   {
     "id": "service_branding",
     "category": "service",
-    "title": "Branding & Creative Design",
-    "keywords": ["brand", "branding", "logo", "design", "ui", "ux", "graphic", "video", "editing", "motion", "creative"],
-    "content_en": "Our Branding & Creative team covers brand identity, logo design, social media graphics, UI/UX prototyping, video editing, and motion graphics.",
-    "content_hi": "हमारी Branding & Creative टीम लोगो डिज़ाइन, ब्रांड आइडेंटिटी, ग्राफिक डिज़ाइन, UI/UX प्रोटोटाइपिंग, वीडियो एडिटिंग और मोशन ग्राफिक्स बनाती है।"
+    "title": "Branding, Graphic & Creative Design",
+    "keywords": ["brand", "branding", "logo", "design", "ui", "ux", "mobile screen design", "graphic design", "product packaging", "store design", "food cart design", "t-shirt design", "flyer", "banner", "catalog", "stationery", "video", "commercial ads"],
+    "content_en": "Our Branding & Creative Design services cover Brand Identity, Logo Design, UI/UX & Mobile Screen Design, Web Design, Social Media Posts/Ads, Flyers, Printable & Ads Banners, Product Packaging, Catalog Design, T-Shirt Design, Store Design, Food Cart Design, Office Stationery, Promotional Videos, and Commercial Ads Making.",
+    "content_hi": "हमारी Branding & Design सर्विसेस में Logo Design, UI/UX और Mobile Screen Design, Social Media Posts, Flyers, Banners, Product Packaging, Catalog, T-Shirt Design, Store Design, Food Cart Design, Office Stationery और Promotional Video Ads शामिल हैं।"
   },
   {
-    "id": "service_consultation",
+    "id": "service_business_tax",
     "category": "service",
-    "title": "Business Consultation & Registration",
-    "keywords": ["consultation", "consulting", "startup", "registration", "trademark", "legal", "compliance", "scaling", "advisory"],
-    "content_en": "We offer Business Consultation & Registration covering startup advisory, bottleneck analysis, legal compliance, trademark registration support, and scaling roadmaps.",
-    "content_hi": "हम Startup Advisory, bottleneck analysis, legal compliance, trademark registration सपोर्ट और business scaling के लिए Business Consultation प्रदान करते हैं।"
+    "title": "Business TAX Solutions, Registration & Legal Compliance",
+    "keywords": ["tax", "gst", "itr", "income tax", "trademark", "dsc", "digital signature", "business registration", "company registration", "accounting", "cibil", "legal", "court", "startup", "consultation", "consultant", "msme", "fssai", "licensing"],
+    "content_en": "Our Business TAX Solutions & Consultation services cover GST Registration & Return Filing, Income Tax Return (ITR), Business & Company Formation/Registration, Trademark Registration, Digital Signature Certificate (DSC), All Types of Accounting, CIBIL Score Consultancy, All Legal Court Work, and Business Growth Advisory.",
+    "content_hi": "हमारी Business TAX और Legal सर्विसेस में GST और ITR फाइलिंग, Business/Company Registration, Trademark Registration, Digital Signature Certificate (DSC), Accounting, CIBIL Score Consultancy और Legal Court Work शामिल हैं।"
+  },
+  {
+    "id": "product_faidepro_ecosystem",
+    "category": "product",
+    "title": "FAIDEPRO, FAIDEPRO IMF, Imagedoor & Digital Card",
+    "keywords": ["faidepro", "imf", "digital card", "visiting card", "imagedoor", "blogging platform", "marketplace", "b2b", "business engagement"],
+    "content_en": "FAIDEPRO is Fuerte's global zero-commission B2B/B2C business engagement app & marketplace with 250+ categories, paired with FAIDEPRO IMF for customer & financial data management. We also offer Digital Card ($10/year digital business card) and Imagedoor (blogging and business growth platform).",
+    "content_hi": "FAIDEPRO हमारा ग्लोबल बिज़नेस नेटवर्किंग व B2B/B2C प्लेटफॉर्म है (FAIDEPRO IMF फाइनेंशियल और कस्टमर डेटा मैनेजमेंट के साथ)। इसके अलावा Digital Card और Imagedoor (ब्लॉगिंग प्लेटफॉर्म) भी हमारे प्रोडक्ट्स हैं।"
   },
   {
     "id": "product_billing_sphere",
     "category": "product",
     "title": "Billing Sphere & Billing Sphere POS",
-    "keywords": ["product", "products", "saas", "billing sphere", "billing", "pos", "invoice", "gst", "inventory", "ledger", "accounting", "billingsphere"],
-    "content_en": "Billing Sphere & Billing Sphere POS (billingsphere.com) is our cloud invoicing and POS counter billing SaaS featuring tax invoices, purchases/returns, receipts/payments, receivables/payables, ledgers, inventory tracking, Excel export, and fast keyboard shortcuts.",
-    "content_hi": "Billing Sphere और Billing Sphere POS (billingsphere.com) हमारा क्लाउड बिलिंग व POS सॉफ्टवेयर है, जिसमें टैक्स इनवॉइस, परचेज़/रिटर्न, रिसीप्ट/पेमेंट, लेज़र, इन्वेंटरी, एक्सेल एक्सपोर्ट और फास्ट कीबोर्ड शॉर्टकट मिलते हैं।"
+    "keywords": ["billing sphere", "billing", "pos", "invoice", "billingsphere", "free billing software", "inventory", "ledger", "receivables"],
+    "content_en": "Billing Sphere & Billing Sphere POS (billingsphere.com) is our cloud invoicing and POS counter billing software featuring GST tax invoices, purchases/returns, receipts/payments, receivables/payables, ledgers, inventory tracking, Excel export, and fast keyboard shortcuts.",
+    "content_hi": "Billing Sphere और Billing Sphere POS (billingsphere.com) हमारा क्लाउड बिलिंग व POS सॉफ्टवेयर है, जिसमें टैक्स इनवॉइस, परचेज़/रिटर्न, रिसीप्ट/पेमेंट, लेज़र, इन्वेंटरी, एक्सेल एक्सपोर्ट और कीबोर्ड शॉर्टकट मिलते हैं।"
   },
   {
     "id": "product_fd_crm",
     "category": "product",
-    "title": "FD CRM (Customize CRM + HRMS + AI Voice Agent)",
-    "keywords": ["fd crm", "crm", "customize crm", "leads", "whatsapp", "kanban", "hrms", "payroll", "helpdesk", "proposal", "quotation", "ticket"],
-    "content_en": "FD CRM is Fuerte's customizable end-to-end CRM with lead capture, GST/PAN customer database, WhatsApp Business Cloud API campaigns, estimates/quotations/invoices, projects & Kanban tasks, Helpdesk tickets, built-in HRMS (attendance, shifts, leave, payroll), and AI voice agent integration.",
-    "content_hi": "FD CRM हमारा कस्टमाइज़ेबल CRM है जिसमें लीड कैप्चर, GST/PAN ग्राहक डेटाबेस, WhatsApp Business API कैंपेन, कोटेशन/इनवॉइस, Kanban टास्क, Helpdesk, HRMS (अटेंडेंस, शिफ्ट, लीव, पेरोल) और AI वॉइस एजेंट इंटीग्रेशन शामिल है।"
+    "title": "FD CRM (Customize CRM + HRMS + Task Manager + AI Voice Agent)",
+    "keywords": ["fd crm", "crm", "customize crm", "task manager", "whatsapp", "kanban", "hrms", "payroll", "helpdesk", "proposal", "quotation"],
+    "content_en": "FD CRM is Fuerte's customizable CRM with lead capture, GST/PAN customer database, WhatsApp Business Cloud API, quotations/invoices, Task Manager & Kanban boards, Helpdesk tickets, built-in HRMS (attendance, shifts, payroll), and AI voice agent integration.",
+    "content_hi": "FD CRM हमारा कस्टमाइज़ेबल CRM है जिसमें लीड कैप्चर, GST/PAN डेटाबेस, WhatsApp Business API, कोटेशन/इनवॉइस, Task Manager, Kanban टास्क, HRMS (अटेंडेंस, पेरोल) और AI वॉइस एजेंट इंटीग्रेशन शामिल है।"
   },
   {
     "id": "product_botlens",
     "category": "product",
-    "title": "BOTLens (Be On Time Lens)",
-    "keywords": ["botlens", "be on time", "attendance", "face recognition", "biometric", "kiosk", "tablet", "contactless"],
-    "content_en": "BOTLens (Be On Time Lens) is an AI 360-degree face-recognition contactless attendance kiosk that runs on any tablet, featuring voice confirmations in English, Hindi, and Gujarati, mobile OTP admin security, and direct FD CRM HRMS sync.",
-    "content_hi": "BOTLens (Be On Time Lens) एक AI 360-degree फेस-रिकग्निशन कॉन्टैक्टलेस अटेंडेंस कियोस्क है जो किसी भी टैबलेट पर चलता है, English/Hindi/Gujarati वॉइस कन्फर्मेशन, मोबाइल OTP एडमिन सिक्योरिटी और FD CRM HRMS सिंक देता है।"
+    "title": "BOTLens / BOT (Be On Time Attendance)",
+    "keywords": ["botlens", "bot", "be on time", "attendance", "free attendance software", "face recognition", "biometric", "kiosk", "tablet"],
+    "content_en": "BOTLens (Be On Time Lens) is an AI 360-degree face-recognition contactless attendance kiosk running on any tablet, featuring voice confirmations in English, Hindi, and Gujarati, mobile OTP admin security, and direct FD CRM HRMS sync.",
+    "content_hi": "BOTLens एक AI 360-degree फेस-रिकग्निशन कॉन्टैक्टलेस अटेंडेंस कियोस्क है जो किसी भी टैबलेट पर चलता है, English/Hindi/Gujarati वॉइस कन्फर्मेशन, मोबाइल OTP सुरक्षा और FD CRM HRMS सिंक देता है।"
   },
   {
     "id": "product_aapka_care",
     "category": "product",
-    "title": "Aapka Care (Clinic Software)",
-    "keywords": ["aapka care", "clinic", "hospital", "doctor", "patient", "prescription", "medical", "healthcare", "lab report"],
-    "content_en": "Aapka Care is clinic appointment and digital prescription software covering appointments, patient history, medicine database, lab report uploads, doctor & receptionist role logins, and letterhead printing.",
-    "content_hi": "Aapka Care क्लिनिक अपॉइंटमेंट और डिजिटल प्रिस्क्रिप्शन सॉफ्टवेयर है जिसमें अपॉइंटमेंट, पेशेंट हिस्ट्री, मेडिसिन डेटाबेस, लैब रिपोर्ट अपलोड, डॉक्टर/रिसेप्शनिस्ट लॉगिन और लेटरहेड प्रिंटिंग मिलती है।"
+    "title": "Aapka Care (Clinic, Doctor Appointment & Lab Testing CRM)",
+    "keywords": ["aapka care", "clinic", "hospital", "doctor", "doctor appointment", "patient", "prescription", "medical", "healthcare", "lab testing crm", "lab report"],
+    "content_en": "Aapka Care and our Doctor Appointment Management & Lab Testing CRM handle clinic appointments, digital prescriptions, patient history, medicine database, lab report uploads, doctor & receptionist role logins, and letterhead printing.",
+    "content_hi": "Aapka Care, Doctor Appointment Management और Lab Testing CRM क्लिनिक अपॉइंटमेंट, डिजिटल प्रिस्क्रिप्शन, पेशेंट हिस्ट्री, लैब रिपोर्ट अपलोड, डॉक्टर/रिसेप्शनिस्ट लॉगिन और लेटरहेड प्रिंटिंग के लिए बने हैं।"
   },
   {
     "id": "product_aapka_parking",
     "category": "product",
     "title": "Aapka Parking (Smart Parking Management)",
     "keywords": ["aapka parking", "parking", "mall", "society", "thermal receipt", "vehicle", "smart parking"],
-    "content_en": "Aapka Parking is smart parking management software for malls, hospitals, offices, commercial buildings, and societies — featuring fast vehicle entry, thermal receipt printing, vehicle history search, custom pricing, multi-employee logins, and collection reports.",
-    "content_hi": "Aapka Parking मॉल, अस्पताल, ऑफिस और सोसायटी के लिए स्मार्ट पार्किंग मैनेजमेंट सॉफ्टवेयर है — तेज़ व्हीकल एंट्री, थर्मल रसीद प्रिंटिंग, व्हीकल हिस्ट्री सर्च, कस्टम प्राइसिंग और कलेक्शन रिपोर्ट के साथ।"
+    "content_en": "Aapka Parking is smart parking management software for malls, hospitals, offices, and societies with fast vehicle entry, thermal receipt printing, custom pricing, multi-employee logins, and collection reports.",
+    "content_hi": "Aapka Parking मॉल, अस्पताल, ऑफिस और सोसायटी के लिए स्मार्ट पार्किंग सॉफ्टवेयर है — तेज़ व्हीकल एंट्री, थर्मल रसीद प्रिंटिंग, कस्टम प्राइसिंग और कलेक्शन रिपोर्ट के साथ।"
   },
   {
     "id": "pricing_policies",
     "category": "policy",
     "title": "Pricing, Process, Guarantees & Policies",
-    "keywords": ["price", "pricing", "cost", "fee", "gst", "discount", "guarantee", "rank", "number 1", "seo guarantee", "refund", "cancel", "support", "maintenance", "retainer", "ownership", "demo", "paisa", "kharcha", "kitna"],
-    "content_en": "Every project starts with a free consultation followed by a custom proposal with scope, timeline, and advance/milestone billing (fees exclude GST unless noted). We never invent fixed package prices or promise guaranteed #1 Google rankings — we commit to transparent reporting and continuous ROI-focused optimization. Clients own final custom deliverables after full payment, get 30 days free post-launch defect fixes plus maintenance plans, retainers need 30 days written notice, and SaaS subscriptions can be cancelled anytime before the next cycle.",
-    "content_hi": "हर प्रोजेक्ट फ्री कंसल्टेशन से शुरू होता है और फिर स्कोप, टाइमलाइन और माइलस्टोन के साथ कस्टम प्रपोज़ल दिया जाता है (फीस GST छोड़कर होती है)। हम फिक्स्ड कीमत या गारंटीड #1 Google रैंकिंग का झूठा वादा नहीं करते — हम पारदर्शी रिपोर्टिंग देते हैं। पूरे पेमेंट के बाद फाइनल डिलिवरेबल्स क्लाइंट के होते हैं, लॉन्च के बाद 30 दिन फ्री डिफेक्ट सपोर्ट मिलता है, और SaaS कभी भी अगले साइकल से पहले कैंसिल हो सकता है।"
+    "keywords": ["price", "pricing", "cost", "fee", "gst policy", "discount", "guarantee", "rank", "number 1", "seo guarantee", "refund", "cancel", "maintenance", "retainer", "ownership", "demo", "paisa", "kharcha", "kitna", "static", "dynamic"],
+    "content_en": "Every project starts with a free consultation or free demo/audit followed by a custom scope-based proposal (Static, Dynamic, eCommerce, Shopify plans; fees exclude GST unless noted). We never invent fixed package prices or promise guaranteed #1 Google rankings — we deliver transparent reporting, full client ownership after payment, 30 days free post-launch support, and flexible SaaS/retainer cancellation.",
+    "content_hi": "हर प्रोजेक्ट फ्री कंसल्टेशन या फ्री डेमो से शुरू होता है और फिर स्कोप के अनुसार कस्टम प्रपोज़ल दिया जाता है (फीस GST छोड़कर होती है)। हम फिक्स्ड कीमत या गारंटीड #1 Google रैंकिंग का झूठा वादा नहीं करते — पारदर्शी रिपोर्टिंग और लॉन्च के बाद 30 दिन फ्री सपोर्ट देते हैं।"
   },
   {
     "id": "careers_internships",
     "category": "careers",
-    "title": "Careers & Internships",
+    "title": "Careers, Internships & Life at Fuerte",
     "keywords": ["career", "careers", "job", "jobs", "hiring", "internship", "intern", "fresher", "student", "vacancy", "ppo", "apply"],
-    "content_en": "Fuerte Developers hires Full Stack Developers, Digital Marketing Executives, Social Media Managers, Sales Executives, Telesales Executives, and Video Editors. Internships for students & freshers include live production projects, 1-on-1 mentorship, certificates, and PPO paths. Apply at fuertedevelopers.com/careers (48-hour review).",
-    "content_hi": "Fuerte Developers में Full Stack Developer, Digital Marketing, Social Media, Sales, Telesales और Video Editor के पदों पर हायरिंग है। स्टूडेंट्स/फ्रेशर्स के लिए लाइव प्रोजेक्ट्स, मेंटॉरशिप, सर्टिफिकेट और PPO अवसर के साथ इंटर्नशिप है (fuertedevelopers.com/careers, 48 घंटे में रिव्यू)।"
+    "content_en": "Fuerte Developers hires Full Stack Developers, Digital Marketing Executives, Social Media Managers, Sales Executives, Telesales Executives, and Video Editors, and offers live-project student & fresher internships with mentorship and PPO paths via fuertedevelopers.com/careers.",
+    "content_hi": "Fuerte Developers में Full Stack Developer, Digital Marketing, Social Media, Sales, Telesales और Video Editor के पदों पर हायरिंग है, साथ ही स्टूडेंट्स/फ्रेशर्स के लिए लाइव प्रोजेक्ट इंटर्नशिप व PPO अवसर मिलते हैं।"
   },
   {
     "id": "offices_global",
     "category": "offices",
     "title": "Global Offices & Locations",
-    "keywords": ["office", "offices", "address", "location", "head office", "rajkot", "gurugram", "gurgaon", "dubai", "uae", "canada", "radhika", "dasani", "kahan"],
-    "content_en": "Fuerte Developers Head Office: 405 - The Spire, Near Sheetal Park, 150 Ft. Ring Road, Rajkot, Gujarat 360005, India. Branch Office: 806 - The Platinum Tower, Sector 47, Gurugram, Haryana 122018, India. Dubai Office: FZ Meydan Grandstand, Dubai, UAE. Canada Office Contact: Radhika Dasani.",
-    "content_hi": "Fuerte Developers हेड ऑफिस: 405 - द स्पायर, शीतल पार्क के पास, 150 फीट रिंग रोड, राजकोट, गुजरात 360005। ब्रांच ऑफिस: 806 - द प्लैटिनम टावर, सेक्टर 47, गुरुग्राम, हरियाणा 122018। दुबई ऑफिस: FZ Meydan Grandstand, Dubai, UAE। कनाडा ऑफिस कॉन्टैक्ट: Radhika Dasani।"
+    "keywords": ["office", "offices", "address", "location", "head office", "rajkot", "madhapar", "gurugram", "gurgaon", "new delhi", "delhi", "dubai", "uae", "sharjah", "abu dhabi", "canada", "radhika", "dasani", "kahan"],
+    "content_en": "Fuerte Developers Rajkot Head Office: 405 - The Spire, 150 Feet Ring Rd, Near Sheetal Park, Madhapar, Rajkot, Gujarat 360005/360007. Gurugram / New Delhi Branch: 806 - Platinum Tower, Sector 47, Gurugram, Haryana 122018. Dubai / UAE presence (Meydan Grandstand & Sharjah/Abu Dhabi coverage) and Canada Office Contact: Radhika Dasani.",
+    "content_hi": "Fuerte Developers राजकोट हेड ऑफिस: 405 - द स्पायर, 150 फीट रिंग रोड, शीतल पार्क के पास, माधापर, राजकोट, गुजरात। गुरुग्राम/दिल्ली ऑफिस: 806 - प्लैटिनम टावर, सेक्टर 47, गुरुग्राम, हरियाणा 122018। दुबई (UAE) और कनाडा ऑफिस कॉन्टैक्ट: Radhika Dasani।"
   },
   {
     "id": "contact_info",
     "category": "contact",
     "title": "Official Contact Details",
-    "keywords": ["contact", "phone", "number", "call", "email", "mail", "reach", "connect", "callback", "human", "manager", "senior", "sampark"],
-    "content_en": "Official Fuerte Developers contact: +91 97240 00697, +91 79904 86477 | Email: contact@fuertedevelopers.com, info@fuertedevelopers.in | Website: fuertedevelopers.com.",
-    "content_hi": "Fuerte Developers से संपर्क करें: +91 97240 00697, +91 79904 86477 | ईमेल: contact@fuertedevelopers.com, info@fuertedevelopers.in | वेबसाइट: fuertedevelopers.com।"
+    "keywords": ["contact", "phone", "number", "call", "email", "mail", "reach", "connect", "callback", "human", "manager", "senior", "whatsapp", "sampark"],
+    "content_en": "Official Fuerte Developers contact numbers: +91 79904 86477 and +91 97240 00697 | Emails: info@fuertedevelopers.in, contact@fuertedevelopers.in, contact@fuertedevelopers.com | Websites: fuertedevelopers.in and fuertedevelopers.com.",
+    "content_hi": "Fuerte Developers संपर्क नंबर: +91 79904 86477 और +91 97240 00697 | ईमेल: info@fuertedevelopers.in, contact@fuertedevelopers.in, contact@fuertedevelopers.com | वेबसाइट: fuertedevelopers.in व fuertedevelopers.com।"
   },
   {
     "id": "industries",
     "category": "company",
     "title": "Industries Served",
-    "keywords": ["industry", "industries", "manufacturing", "retail", "healthcare", "real estate", "construction", "education", "finance", "transport", "hospitality", "wholesale"],
-    "content_en": "Fuerte Developers serves manufacturing, retail, healthcare, real estate, construction, education, finance, transportation, hospitality, and wholesale trade businesses.",
-    "content_hi": "Fuerte Developers मैन्युफैक्चरिंग, रिटेल, हेल्थकेयर, रियल एस्टेट, कंस्ट्रक्शन, एजुकेशन, फाइनेंस, ट्रांसपोर्ट, हॉस्पिटैलिटी और होलसेल ट्रेड इंडस्ट्रीज़ के लिए काम करती है।"
+    "keywords": ["industry", "industries", "manufacturing", "retail", "healthcare", "real estate", "construction", "education", "finance", "transport", "hospitality", "wholesale", "ecommerce"],
+    "content_en": "Fuerte Developers serves 25+ industries including manufacturing, retail, healthcare, real estate, construction, education, finance, transportation, hospitality, e-commerce, and wholesale trade.",
+    "content_hi": "Fuerte Developers 25+ इंडस्ट्रीज़ के लिए काम करती है — जिनमें मैन्युफैक्चरिंग, रिटेल, हेल्थकेयर, रियल एस्टेट, कंस्ट्रक्शन, एजुकेशन, फाइनेंस, ट्रांसपोर्ट, हॉस्पिटैलिटी और ई-कॉमर्स शामिल हैं।"
   }
 ]
