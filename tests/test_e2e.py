@@ -225,10 +225,22 @@ def test_twilio_webhooks_and_mulaw_codec(monkeypatch):
     assert done_call["status"] == "completed"
     assert done_call["webhook_status"] == "delivered"
 
-    # 4. Verify <Play> TwiML mode emits valid XML using neural /api/tts endpoint
+    # 4. Verify <Play> TwiML mode emits valid XML & exercises _twilio_play_url in EN and HI without crashes
     play_xml = build_gather_twiml("Hello", "https://example.com/api/twilio/gather/123", language="en", play_url="https://example.com/api/tts?lang=en&text=Hello")
     ET.fromstring(play_xml)
     assert "<Play>https://example.com/api/tts?lang=en&amp;text=Hello</Play>" in play_xml
+
+    async def _fake_tts(txt, lang="en"):
+        return b"ID3fake_mp3_data", "audio/mpeg", "edge_tts_neural"
+
+    monkeypatch.setattr(agent_app, "TTS_TWILIO_PLAY_TEST", True, raising=False)
+    monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
+    monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _fake_tts)
+    c_play = client.post("/api/crm/call-lead", json={"lead_id": "FD-1002"}).json()["call_id"]
+    r_play_hi = client.post(f"/api/twilio/gather/{c_play}", data={"SpeechResult": "kya kya services provide karta hai"})
+    assert r_play_hi.status_code == 200 and "<Play>https://example.com/api/tts?" in r_play_hi.text
+    ET.fromstring(r_play_hi.text)
 
     # 5. Calling channel="twilio" without .env creds returns clean 400 (never crashes or dials in tests)
     monkeypatch.setattr(agent_app.config, "TWILIO_ACCOUNT_SID", "")
