@@ -368,6 +368,7 @@
       if (!text) return;
       input.value = '';
       appendMsg('user', text, 'Customer');
+      document.getElementById('turnStatus').textContent = 'Riya is replying...';
 
       const r = await fetch(`/api/crm/call-lead/${activeCallId}/turn`, {
         method: 'POST',
@@ -375,10 +376,14 @@
         body: JSON.stringify({ text })
       });
       const j = await r.json();
-      if (!j.ok) return showBanner(j.detail || 'Turn error');
+      if (!j.ok) {
+        document.getElementById('turnStatus').textContent = '';
+        return showBanner(j.detail || 'Turn error');
+      }
 
       activeCallLang = j.language || activeCallLang;
       appendMsg('assistant', j.reply, `Riya · ${j.language.toUpperCase()} · ${j.backend} · KB: ${(j.rag_sources || []).join(', ') || 'none'}`);
+      document.getElementById('turnStatus').textContent = `Riya speaking (${j.language.toUpperCase()})...`;
       speakText(j.reply, j.language);
     }
 
