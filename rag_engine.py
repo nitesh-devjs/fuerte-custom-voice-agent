@@ -103,7 +103,32 @@ class LocalRAGEngine:
             if score >= min_score:
                 scored.append((score, doc))
 
+        # Pin broad company services / products overview chunks at #1 when caller asks broadly!
+        is_specific_srv = re.search(
+            r"\b(seo|ads|adwords|ppc|meta|facebook|instagram|website|wordpress|laravel|php|shopify|"
+            r"mobile app|android|ios|flutter|react native|packaging|food cart|store design|t-shirt|"
+            r"gst|itr|trademark|cibil|dsc|accounting|legal|court|tax)\b",
+            q_raw,
+        )
+        by_id = {d["id"]: d for d in self.docs}
+        pinned: List[Dict] = []
+        if re.search(r"\b(service|services|servicing|offerings|kya kya|what do you do|provide)\b", q_raw) and not is_specific_srv:
+            if "services_overview" in by_id and not any(d["id"] == "services_overview" for _, d in scored):
+                scored.insert(0, (99.0, by_id["services_overview"]))
+            elif "services_overview" in by_id:
+                scored = [(99.0 if d["id"] == "services_overview" else sc, d) for sc, d in scored]
+
+        is_specific_prod = re.search(
+            r"\b(billing|sphere|pos|fd crm|botlens|aapka care|aapka parking|faidepro|imf|imagedoor|digital card|"
+            r"product packaging|food cart|store design|branding|logo|flyer)\b",
+            q_raw,
+        )
+        if re.search(r"\b(product|products|saas|tools)\b", q_raw) and not is_specific_prod and "products_overview" in by_id:
+            scored = [(sc, d) for sc, d in scored if d["id"] != "products_overview"]
+            scored.insert(0, (99.0, by_id["products_overview"]))
+
         scored.sort(key=lambda x: x[0], reverse=True)
+        _ = pinned
         return [
             {
                 "id": doc["id"],

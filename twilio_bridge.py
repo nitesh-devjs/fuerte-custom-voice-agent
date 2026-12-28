@@ -71,9 +71,10 @@ def pcm16_to_mulaw(pcm_bytes: bytes) -> bytes:
 
 
 TWILIO_SPEECH_HINTS = (
-    "yes, haan, ha, no, nahi, ok, Fuerte Developers, Fuerte, Aditya Prakash, Pooja Gangwani, "
-    "who are the founders, founder, CEO, Billing Sphere, FD CRM, BOTLens, Aapka Care, Aapka Parking, "
-    "Rajkot, Gurugram, Dubai, Canada, SEO, digital marketing, website, mobile app, services, products, "
+    "yes, haan, ha, no, nahi, ok, Fuerte Developers, Fuerte, fuertedevelopers, Aditya Prakash, Pooja Gangwani, "
+    "who are the founders, founder, foundation, CEO, services, servicing, products, Billing Sphere, FD CRM, "
+    "FAIDEPRO, IMF, Imagedoor, Digital Card, BOTLens, Aapka Care, Aapka Parking, ERP, GST, ITR, Trademark, "
+    "Rajkot, Gurugram, Dubai, Canada, SEO, digital marketing, website, mobile app, branding, packaging, "
     "Hindi me baat karo, English, price, demo, callback, contact number, office address"
 )
 
@@ -88,27 +89,33 @@ def _voice_attrs(language: str) -> str:
     return 'voice="Google.en-IN-Chirp3-HD-Aoede" language="en-IN"'
 
 
-def build_gather_twiml(say_text: str, action_url: str, language: str = "en", next_silence: int = 1) -> str:
+def build_gather_twiml(say_text: str, action_url: str, language: str = "en", next_silence: int = 1, play_url: str = "") -> str:
     gather_lang = "hi-IN" if language == "hi" else "en-IN"
-    say_block = f'\n    <Say {_voice_attrs(language)}>{_xml(say_text)}</Say>' if say_text else ""
+    if play_url:
+        prompt_block = f'\n    <Play>{_xml(play_url)}</Play>'
+    elif say_text:
+        prompt_block = f'\n    <Say {_voice_attrs(language)}>{_xml(say_text)}</Say>'
+    else:
+        prompt_block = ""
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"
-        f'  <Gather input="speech dtmf" numDigits="1" timeout="12" speechTimeout="auto" bargeIn="true" '
+        f'  <Gather input="speech dtmf" numDigits="1" timeout="10" speechTimeout="auto" bargeIn="true" '
         f'profanityFilter="false" language="{gather_lang}" hints="{_xml(TWILIO_SPEECH_HINTS)}" '
         f'action="{_xml(action_url)}" method="POST">'
-        f"{say_block}\n"
+        f"{prompt_block}\n"
         "  </Gather>\n"
         f'  <Redirect method="POST">{_xml(action_url + f"?silence={next_silence}")}</Redirect>\n'
         "</Response>"
     )
 
 
-def build_hangup_twiml(say_text: str, language: str = "en") -> str:
+def build_hangup_twiml(say_text: str, language: str = "en", play_url: str = "") -> str:
+    media_block = f'<Play>{_xml(play_url)}</Play>' if play_url else f'<Say {_voice_attrs(language)}>{_xml(say_text)}</Say>'
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"
-        f'  <Say {_voice_attrs(language)}>{_xml(say_text)}</Say>\n'
+        f"  {media_block}\n"
         "  <Hangup/>\n"
         "</Response>"
     )

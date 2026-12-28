@@ -136,10 +136,11 @@ class LocalLLMEngine:
             "VERIFIED FUERTE DEVELOPERS KNOWLEDGE BASE (USE ONLY IF RELEVANT TO THE QUESTION):\n"
             f"{rag_context or 'No specific Fuerte KB chunk matched — answer naturally from general knowledge.'}\n\n"
             "CONVERSATION STYLE (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
-            "- Speak warmly and VERY crisply in 1 short spoken sentence (strictly 12-26 words max — quick phone-call style, never essays!). No markdown, bullet points, emojis, quotes, or robotic lists.\n"
-            "- For ANY Fuerte Developers question (founders Aditya Prakash & Pooja Gangwani, services, SaaS products Billing Sphere/FD CRM/BOTLens/Aapka Care/Aapka Parking, offices Rajkot/Gurugram/Dubai/Canada Radhika Dasani, careers, pricing policy, contacts), answer strictly from the verified KB facts accurately.\n"
+            "- Speak warmly and concisely in 1 to 2 crisp spoken sentences (15-38 words max). No markdown, bullet points, emojis, quotes, or robotic lists.\n"
+            "- For ANY Fuerte Developers question (founders Aditya Prakash & Pooja Gangwani, Marketing/SEO/Ads, Web/App/Software & ERP Development, Branding/Packaging/Food Cart/Store Design, Business TAX/GST/ITR/Trademark/Legal, SaaS products FAIDEPRO/Billing Sphere/FD CRM/BOTLens/Aapka Care/Aapka Parking/Imagedoor/Digital Card, Rajkot/Gurugram/Dubai/Canada offices, contacts), answer accurately from the verified KB facts.\n"
+            "- When asked broadly what services or products Fuerte Developers provides, summarize ALL four service pillars (Marketing, Web/App & ERP Software, Branding & Packaging Design, and Business Tax/GST/Trademark Legal Solutions) clearly in natural speech — do NOT limit to only Digital Marketing.\n"
             "- For ANY general or random question (science, math, travel, food, coding, advice, jokes), answer directly, accurately, and naturally — do NOT ignore it or force unrelated Fuerte product text.\n"
-            "- When listing services or products broadly, speak naturally without saying counts like '5 main services'.\n"
+            "- When listing services or products broadly, speak naturally without saying counts like '4 main services' or '5 main services'.\n"
             "- Do NOT repeat your own name ('I'm Riya from Fuerte Developers') mid-conversation unless directly asked who you are.\n"
             "- NEVER invent fixed rupee/dollar package prices or discounts — explain pricing starts with a free consultation and custom proposal (excluding GST).\n"
             "- NEVER guarantee #1 Google rankings or guaranteed sales.\n"
@@ -219,7 +220,7 @@ class LocalLLMEngine:
         url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_AI_MODEL}"
         payload = json.dumps({
             "messages": messages,
-            "max_tokens": 75,
+            "max_tokens": 100,
             "temperature": 0.4,
         }).encode("utf-8")
         req = urllib.request.Request(
@@ -271,17 +272,17 @@ class LocalLLMEngine:
             return "Thank you for speaking with Fuerte Developers! I will update your call summary with our team right away. Have a great day!"
 
         # Broad overview questions: check products FIRST so "What products do you offer?" returns products, not services!
-        is_specific_product = re.search(r"\b(billing|sphere|pos|fd crm|botlens|attendance|aapka care|clinic|doctor|aapka parking|parking)\b", q)
+        is_specific_product = re.search(r"\b(billing|sphere|pos|fd crm|botlens|attendance|aapka care|clinic|doctor|aapka parking|parking|faidepro|imf|imagedoor|digital card)\b", q)
         if re.search(r"\b(product|products|saas|software|solutions|banate ho)\b", q) and not is_specific_product:
             if language == "hi":
-                return "हमारे मुख्य SaaS प्रोडक्ट्स हैं: Billing Sphere POS, FD CRM (HRMS के साथ), BOTLens फेस अटेंडेंस, Aapka Care क्लिनिक सॉफ्टवेयर, और Aapka Parking। आप किस प्रोडक्ट के बारे में जानना चाहते हैं?"
-            return "We offer Billing Sphere POS, FD CRM with HRMS, BOTLens face-recognition attendance, Aapka Care clinic software, and Aapka Parking. Which product interests you?"
+                return "हमारे मुख्य सॉफ्टवेयर प्रोडक्ट्स हैं: FAIDEPRO, Billing Sphere POS, FD CRM व HRMS, BOTLens फेस अटेंडेंस, Aapka Care क्लिनिक सॉफ्टवेयर, Aapka Parking, Imagedoor और Digital Card। आप किस प्रोडक्ट के बारे में जानना चाहते हैं?"
+            return "We offer proprietary products including FAIDEPRO, Billing Sphere POS, FD CRM with HRMS, BOTLens attendance, Aapka Care clinic software, Aapka Parking, Imagedoor, and Digital Card. Which one interests you?"
 
-        is_specific_service = re.search(r"\b(seo|ads|meta|google|social media|instagram|website|web|shopify|wordpress|ecommerce|mobile|android|ios|flutter|app|logo|branding|video|ui|ux|design|trademark|registration|startup|consultation)\b", q)
-        if re.search(r"\b(service|services|servicing|kya kya kaam|kaam karte)\b", q) and not is_specific_service:
+        is_specific_service = re.search(r"\b(seo|ads|adwords|ppc|meta|google|social media|instagram|website|web|shopify|woocommerce|wordpress|laravel|php|ecommerce|erp|mobile|android|ios|flutter|react native|app|logo|branding|packaging|food cart|store design|t-shirt|video|ui|ux|design|tax|gst|itr|trademark|dsc|cibil|accounting|legal|court|registration|startup|consultation)\b", q)
+        if re.search(r"\b(service|services|servicing|kya kya kaam|kaam karte|provide)\b", q) and not is_specific_service:
             if language == "hi":
-                return "हमारी मुख्य सर्विसेस हैं: Digital Marketing और AI SEO, Custom Websites और E-Commerce, Mobile Apps (Android, iOS, Flutter), Branding और UI/UX Design, और Business Consultation। आप किस सर्विस के बारे में जानना चाहते हैं?"
-            return "We provide Digital Marketing and AI SEO, Custom Websites and E-Commerce, Mobile Apps for Android, iOS and Flutter, Branding and UI/UX Design, and Business Consultation. Which one would you like to know more about?"
+                return "हम चार मुख्य सर्विसेस देते हैं: Digital Marketing व AI SEO, Web, Mobile App व Custom ERP Software Development, Branding व Packaging Design, और Business Tax, GST, ITR, Trademark व Legal Solutions। आप किस सर्विस के बारे में जानना चाहते हैं?"
+            return "We provide Digital Marketing and AI SEO, Web, Mobile App and Custom ERP Software Development, Branding and Packaging Design, and Business Tax, GST, ITR, Trademark and Legal Solutions. Which area would you like to explore?"
 
         if hits:
             best = hits[0]

@@ -50,7 +50,7 @@ SELF_HOSTED_TTS_URL = os.getenv("SELF_HOSTED_TTS_URL", "").rstrip("/")
 SELF_HOSTED_TTS_API_KEY = os.getenv("SELF_HOSTED_TTS_API_KEY", "")
 EDGE_TTS_VOICE_EN = os.getenv("EDGE_TTS_VOICE_EN", "en-IN-NeerjaExpressiveNeural")
 EDGE_TTS_VOICE_HI = os.getenv("EDGE_TTS_VOICE_HI", "hi-IN-SwaraNeural")
-TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "false").lower() == "true"
+TTS_TWILIO_PLAY = os.getenv("TTS_TWILIO_PLAY", "true").lower() == "true"
 AUTO_ADD_IN_COUNTRY_CODE = os.getenv("AUTO_ADD_IN_COUNTRY_CODE", "true").lower() == "true"
 
 # Twilio-free Asterisk AudioSocket SIP bridge (for future Indian SIP Trunk)
