@@ -26,6 +26,7 @@ except ImportError:
 
 _MAX_CACHE = 150
 _AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
+_AUDIO_BY_ID: "OrderedDict[str, Tuple[bytes, str]]" = OrderedDict()
 
 
 def tts_capabilities() -> Dict:
@@ -59,6 +60,24 @@ def _cache_set(key: str, val: Tuple[bytes, str, str]) -> None:
     _AUDIO_CACHE.move_to_end(key)
     while len(_AUDIO_CACHE) > _MAX_CACHE:
         _AUDIO_CACHE.popitem(last=False)
+
+
+def store_audio_token(text: str, language: str, audio: bytes, media_type: str = "audio/mpeg") -> str:
+    """Store synthesized MP3 under a short 16-char ID for clean `/api/tts-cache/{token}.mp3` Twilio URLs."""
+    lang = "hi" if language == "hi" else "en"
+    token = hashlib.sha256(f"{lang}|{text}".encode("utf-8")).hexdigest()[:16]
+    _AUDIO_BY_ID[token] = (audio, media_type)
+    _AUDIO_BY_ID.move_to_end(token)
+    while len(_AUDIO_BY_ID) > _MAX_CACHE * 2:
+        _AUDIO_BY_ID.popitem(last=False)
+    return token
+
+
+def get_audio_token(token: str) -> Optional[Tuple[bytes, str]]:
+    val = _AUDIO_BY_ID.get(token)
+    if val is not None:
+        _AUDIO_BY_ID.move_to_end(token)
+    return val
 
 
 def _fetch_cloudflare_aura_tts(text: str, language: str) -> Optional[Tuple[bytes, str]]:

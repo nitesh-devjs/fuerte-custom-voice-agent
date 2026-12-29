@@ -66,6 +66,43 @@ def test_pages_and_swagger_docs():
     assert "lead_id: leadId" in html, "startCall must map leadId parameter to lead_id JSON field"
 
 
+def test_followup_process_no_repeat_faq_and_short_play_token(monkeypatch):
+    # 1. Process follow-up must NOT hit domain_guard
+    c_resp = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"})
+    cid = c_resp.json()["call_id"]
+    t1 = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "Tell me about your services"}).json()
+    assert t1["backend"] == "faq_fast_path"
+    # Second identical broad ask must NOT blindly repeat exact same canned sentence
+    t2 = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "What types of services you provide?"}).json()
+    assert t2["reply"] != t1["reply"] or t2["backend"] != "faq_fast_path"
+
+    t_proc = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "What is the process for?"}).json()
+    assert t_proc["backend"] != "domain_guard" and "discover" in t_proc["reply"].lower()
+
+    # 2. Short `/api/tts-cache/{token}.mp3` URL with Content-Length + Accept-Ranges + timeout fail-safe
+    async def _fake_tts(txt, lang="en"):
+        return b"ID3" + (b"\x00" * 1200), "audio/mpeg", "edge_tts_neural"
+
+    monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
+    monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _fake_tts)
+    r_hi = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "kya kya services provide karta hai"})
+    assert r_hi.status_code == 200 and "/api/tts-cache/" in r_hi.text and ".mp3</Play>" in r_hi.text
+    import re as _re
+    m = _re.search(r"<Play>(https://example\.com(/api/tts-cache/[a-f0-9]+\.mp3))</Play>", r_hi.text)
+    assert m and len(m.group(1)) <= 90, f"Play URL too long: {r_hi.text}"
+    mp3 = client.get(m.group(2))
+    assert mp3.status_code == 200 and mp3.headers.get("content-length") == "1203" and mp3.headers.get("accept-ranges") == "bytes"
+
+    # 3. Synthesize crash/timeout falls back gracefully to <Say> (never HTTP 500 "check your URL"!)
+    async def _boom_tts(_txt, _lang="en"):
+        raise TimeoutError("simulated edge-tts stall")
+
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _boom_tts)
+    r_fb = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about Billing Sphere"})
+    assert r_fb.status_code == 200 and "<Say " in r_fb.text and "<Play>" not in r_fb.text
+
+
 def test_rag_retrieval_accuracy():
     cases = [
         ("Who are the founders?", "leadership", "Aditya Prakash"),
@@ -75,6 +112,11 @@ def test_rag_retrieval_accuracy():
         ("Clinic appointment software Aapka Care", "product_aapka_care", "Aapka Care"),
         ("What is the SMM silver plan price?", "packages_pricing", "29,999"),
         ("Do you build AI voice calling agents?", "ai_voice_agent", "crm"),
+        ("What is the process and timeline?", "project_process_timeline", "discover"),
+        ("What is your refund and cancellation policy?", "refund_cancellation_policy", "30 days"),
+        ("Who are your clients and press coverage?", "clients_press_trust", "hazel"),
+        ("What are your office working hours?", "working_hours_hr", "10 am"),
+        ("FAIDEPRO IMF and Imagedoor price", "product_faidepro_ecosystem", "30"),
     ]
     for q, expected_id, expected_term in cases:
         r = client.post("/api/rag/query", json={"query": q, "top_k": 2})
@@ -356,7 +398,7 @@ def test_twilio_webhooks_transfer_multifrom_and_codec(monkeypatch):
     monkeypatch.setattr(agent_app, "synthesize_neural_audio", _fake_tts)
     c_play = client.post("/api/crm/call-lead", json={"lead_id": "FD-1002"}).json()["call_id"]
     r_play_hi = client.post(f"/api/twilio/gather/{c_play}", data={"SpeechResult": "kya kya services provide karta hai"})
-    assert r_play_hi.status_code == 200 and "<Play>https://example.com/api/tts?" in r_play_hi.text
+    assert r_play_hi.status_code == 200 and "<Play>https://example.com/api/tts-cache/" in r_play_hi.text and ".mp3</Play>" in r_play_hi.text
     ET.fromstring(r_play_hi.text)
 
     # 7. Multi-From Trial fallback on Error 573002

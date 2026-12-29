@@ -101,6 +101,16 @@ IDENTITY_RE = re.compile(
     re.IGNORECASE,
 )
 
+FOLLOWUP_INTENT_RE = re.compile(
+    r"\b(process|steps?|timeline|how long|duration|how to start|get started|start project|deliverables?|"
+    r"support|maintenance|ownership|source code|advance|payment|milestone|refund|cancel|cancellation|"
+    r"revision|revisions|tech stack|technology|framework|hosting|domain|experience|clients?|awards?|"
+    r"portfolio|case stud(y|ies)|reviews?|testimonials?|hours|timing|benefits?|features?|next step|"
+    r"how does it work|works?|why fuerte|who else|industries|sectors|team size|employees|branches|"
+    r"kitne din|kitna time|kaise start|kaise hota|kaise kaam|shuru kaise)\b",
+    re.IGNORECASE,
+)
+
 PREV_NOTES_RE = re.compile(
     r"\b(previous|last time|summary|what did i ask|earlier|notes|remember|pichli baat|pichli baar)\b",
     re.IGNORECASE,
@@ -221,8 +231,16 @@ FAST_FAQ_REPLIES: Dict[str, Dict[str, str]] = {
         "hi": "हमारा हेड ऑफिस राजकोट में द स्पायर, माधापर में है, गुरुग्राम ब्रांच सेक्टर 47 प्लैटिनम टावर में है, और दुबई व कनाडा (Radhika Dasani) में भी हमारी मौजूदगी है।",
     },
     "contact_info": {
-        "en": "You can reach Fuerte Developers at +91 79904 86477 or +91 97240 00697, or email info@fuertedevelopers.in.",
-        "hi": "आप Fuerte Developers से +91 79904 86477 या +91 97240 00697 पर, या info@fuertedevelopers.in पर संपर्क कर सकते हैं।",
+        "en": "You can reach Fuerte Developers at +91 79904 86477 or +91 97240 00697, or email info@fuertedevelopers.in or contact@fuertedevelopers.com.",
+        "hi": "आप Fuerte Developers से +91 79904 86477 या +91 97240 00697 पर, या contact@fuertedevelopers.com पर संपर्क कर सकते हैं।",
+    },
+    "project_process_timeline": {
+        "en": "We follow a simple four-step process: Discover, Plan, Execute, and Launch & Improve. Websites or Shopify stores take a few weeks, custom apps depend on scope, and every delivery includes 30 days of free defect-fixing support.",
+        "hi": "हमारा प्रोसेस 4 आसान स्टेप में चलता है: Discover, Plan, Execute और Launch & Improve। वेबसाइट/Shopify कुछ हफ्तों में बनती है, कस्टम ऐप स्कोप पर निर्भर करता है, और लॉन्च के बाद 30 दिन फ्री सपोर्ट मिलता है।",
+    },
+    "working_hours_hr": {
+        "en": "Our offices are open Monday to Saturday from 10 AM to 7 PM, with 1st and 3rd Saturdays as half days and 2nd and 4th Saturdays as full days.",
+        "hi": "हमारे ऑफिस सोमवार से शनिवार सुबह 10 से शाम 7 बजे तक खुले रहते हैं (पहला और तीसरा शनिवार हाफ डे, दूसरा और चौथा शनिवार फुल डे)।",
     },
     "off_topic": {
         "en": "Sorry, I didn't catch how that relates to Fuerte Developers — I can help with our services, software products, marketing packages, or booking a free consultation. Which one would you like to know about?",
@@ -664,7 +682,8 @@ class LocalLLMEngine:
         # 6. Check RAG knowledge base
         hits = self.rag.retrieve(text, top_k=3)
 
-        # 7. Check valid conversational intents (allow-list when no KB chunk matches)
+        # 7. Check valid conversational & project follow-up intents (so "What is the process for?" NEVER triggers domain_guard!)
+        is_followup = bool(FOLLOWUP_INTENT_RE.search(text))
         is_allowed_convo = bool(
             GREETING_RE.search(text)
             or ACK_RE.search(text)
@@ -674,8 +693,12 @@ class LocalLLMEngine:
             or re.search(r"\b(hindi|english)\b", text, re.IGNORECASE)
         )
 
+        if is_followup and not hits:
+            # Retry softer threshold for natural follow-ups so pricing/process/timeline chunks are attached
+            hits = self.rag.retrieve(text, top_k=3, min_score=1.4)
+
         # 8. STRICT DOMAIN GATE: stops "Forecasting typically involves..." and ALL off-topic Wikipedia drift!
-        if strict_grounding and not hits and not is_allowed_convo:
+        if strict_grounding and not hits and not is_allowed_convo and not is_followup:
             return {
                 "reply": _off_topic_redirect(new_lang, assistant_name, company_name),
                 "language": new_lang,
@@ -689,11 +712,11 @@ class LocalLLMEngine:
             reply_fast = self._local_rag_reply(text, new_lang, lead_context, [], agent_cfg=agent)
             return {"reply": reply_fast, "language": new_lang, "backend": "convo_guard", "rag_sources": [], "tool_action": None}
 
-        # Instant 0ms FAQ fast-path for default Fuerte agent (matches pre-warmed edge-tts cache!)
+        # Instant 0ms FAQ fast-path for default Fuerte agent (never repeat the exact same canned reply twice in one call!)
+        recent_assistant = {str(t.get("content") or "").strip() for t in history if t.get("role") == "assistant"}
         if company_name.lower().startswith("fuerte") and not is_allowed_convo:
             faq_hit = _match_fast_faq(text, new_lang, hits)
             if faq_hit:
-                # Keep specific Meta/Google Ads price queries hitting LLM/concise detail if asking strictly one ad type
                 if hits[0]["id"] == "packages_pricing" and re.search(r"\b(meta|facebook|google|adwords)\b", text, re.IGNORECASE):
                     if re.search(r"\b(meta|facebook)\b", text, re.IGNORECASE):
                         faq_hit = (
@@ -707,7 +730,8 @@ class LocalLLMEngine:
                             if new_lang == "hi"
                             else "Our Google AdWords management package is ₹10,000 for 1 month or ₹30,000 for 3 months."
                         )
-                return {"reply": faq_hit, "language": new_lang, "backend": "faq_fast_path", "rag_sources": [h["id"] for h in hits], "tool_action": None}
+                if faq_hit.strip() not in recent_assistant:
+                    return {"reply": faq_hit, "language": new_lang, "backend": "faq_fast_path", "rag_sources": [h["id"] for h in hits], "tool_action": None}
 
         rag_context = "\n".join(f"- {h['title']}: {h['content_en']}" for h in hits)
         system_prompt = self.build_system_prompt(lead_context, rag_context, new_lang, agent_cfg=agent)

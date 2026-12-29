@@ -43,7 +43,15 @@ from twilio_bridge import (
     place_twilio_outbound_call,
 )
 from voice_pipeline import SelfHostedVoicePipeline
-from voice_tts import prewarm_common_phrases, prewarm_phrase, stream_neural_audio, synthesize_neural_audio, tts_capabilities
+from voice_tts import (
+    get_audio_token,
+    prewarm_common_phrases,
+    prewarm_phrase,
+    store_audio_token,
+    stream_neural_audio,
+    synthesize_neural_audio,
+    tts_capabilities,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -510,6 +518,25 @@ def health():
     }
 
 
+@app.get("/api/tts-cache/{token}.mp3")
+async def tts_cached_mp3(token: str):
+    """Serve pre-synthesized MP3 with fixed Content-Length & Accept-Ranges for rock-solid Twilio <Play>."""
+    item = get_audio_token(token)
+    if not item:
+        raise HTTPException(status_code=404, detail="Audio clip expired or not found")
+    audio, media_type = item
+    return Response(
+        content=audio,
+        media_type=media_type,
+        headers={
+            "Content-Length": str(len(audio)),
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "public, max-age=3600",
+            "X-TTS-Engine": "edge_tts_token_cached",
+        },
+    )
+
+
 @app.get("/api/tts")
 async def tts_get(text: str, lang: str = "en"):
     gen, media_type, engine = await stream_neural_audio(text, lang)
@@ -920,41 +947,53 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
 # ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
 async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
-    """Pre-warm & return exact same Indian Neerja/Swara edge-tts MP3 URL for Twilio <Play> (falls back to <Say>)."""
+    """Pre-warm & return short `/api/tts-cache/{token}.mp3` URL for Twilio <Play> (falls back to <Say> on timeout)."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
         return ""
     clean_text = text[:600]
-    audio, _, _ = await synthesize_neural_audio(clean_text, lang)
+    try:
+        audio, media_type, _ = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=5.5)
+    except (asyncio.TimeoutError, Exception) as exc:
+        print(f"[TWILIO_TTS_FALLBACK] err={exc!r}", flush=True)
+        return ""
     if not audio:
         return ""
-    qs = urllib.parse.urlencode({"lang": "hi" if lang == "hi" else "en", "text": clean_text})
-    return f"{base_url}/api/tts?{qs}"
+    token = store_audio_token(clean_text, lang, audio, media_type or "audio/mpeg")
+    return f"{base_url}/api/tts-cache/{token}.mp3"
 
 
 async def _build_twilio_twiml_response(call_id: str, request: Request) -> Response:
-    call_doc = crm_store.get_call(call_id)
-    if not call_doc:
-        call_doc = crm_store.create_call({
-            "call_id": call_id,
-            "phone": "Twilio-Inbound",
-            "name": "Caller",
-            "channel": "twilio",
-            "engine": "self-hosted-local",
-            "language": config.DEFAULT_LANGUAGE,
-        })
-    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
-    greeting, lang = llm_engine.build_opening_greeting(call_doc, agent_cfg=agent_cfg)
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
-    mode = (request.query_params.get("mode") or config.TWILIO_MODE or "gather").lower()
+    try:
+        call_doc = crm_store.get_call(call_id)
+        if not call_doc:
+            call_doc = crm_store.create_call({
+                "call_id": call_id,
+                "phone": "Twilio-Inbound",
+                "name": "Caller",
+                "channel": "twilio",
+                "engine": "self-hosted-local",
+                "language": config.DEFAULT_LANGUAGE,
+            })
+        agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
+        greeting, lang = llm_engine.build_opening_greeting(call_doc, agent_cfg=agent_cfg)
+        mode = (request.query_params.get("mode") or config.TWILIO_MODE or "gather").lower()
 
-    if mode == "stream":
-        wss_base = base_url.replace("https://", "wss://").replace("http://", "ws://")
-        xml = build_stream_twiml(f"{wss_base}/ws/twilio-stream/{call_id}", call_id)
-    else:
+        if mode == "stream":
+            wss_base = base_url.replace("https://", "wss://").replace("http://", "ws://")
+            xml = build_stream_twiml(f"{wss_base}/ws/twilio-stream/{call_id}", call_id)
+        else:
+            action_url = f"{base_url}/api/twilio/gather/{call_id}"
+            play_url = await _twilio_play_url(base_url, greeting, lang)
+            xml = build_gather_twiml(greeting, action_url, language=lang, next_silence=1, play_url=play_url)
+        return Response(content=xml, media_type="text/xml")
+    except Exception as exc:
+        print(f"[TWILIO_TWIML_ERR] call={call_id} err={exc!r}", flush=True)
         action_url = f"{base_url}/api/twilio/gather/{call_id}"
-        play_url = await _twilio_play_url(base_url, greeting, lang)
-        xml = build_gather_twiml(greeting, action_url, language=lang, next_silence=1, play_url=play_url)
-    return Response(content=xml, media_type="text/xml")
+        return Response(
+            content=build_gather_twiml("Hello, this is Riya from Fuerte Developers. How can I help you today?", action_url, language="en", next_silence=1),
+            media_type="text/xml",
+        )
 
 
 @app.get("/api/twilio/twiml/{call_id}")
@@ -969,95 +1008,98 @@ async def twilio_twiml_post(call_id: str, request: Request):
 
 @app.post("/api/twilio/gather/{call_id}")
 async def twilio_gather(call_id: str, request: Request):
-    """Handle caller speech/DTMF turn on Twilio Gather with STT confidence & strict domain grounding."""
-    form = await request.form()
-    raw_speech = str(form.get("SpeechResult") or "").strip()
-    conf_str = str(form.get("Confidence") or "").strip()
-    digits = str(form.get("Digits") or "").strip()
-    try:
-        silence = max(0, int(request.query_params.get("silence") or 0))
-    except ValueError:
-        silence = 0
-    print(f"[TWILIO_GATHER] call={call_id} speech={raw_speech!r} conf={conf_str} digits={digits!r} silence={silence}", flush=True)
+    """Handle caller speech/DTMF turn on Twilio Gather with global fail-safe TwiML recovery."""
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     action_url = f"{base_url}/api/twilio/gather/{call_id}"
+    lang = "en"
+    try:
+        form = await request.form()
+        raw_speech = str(form.get("SpeechResult") or "").strip()
+        conf_str = str(form.get("Confidence") or "").strip()
+        digits = str(form.get("Digits") or "").strip()
+        try:
+            silence = max(0, int(request.query_params.get("silence") or 0))
+        except ValueError:
+            silence = 0
+        print(f"[TWILIO_GATHER] call={call_id} speech={raw_speech!r} conf={conf_str} digits={digits!r} silence={silence}", flush=True)
 
-    call_doc = crm_store.get_call(call_id)
-    if not call_doc:
-        return Response(content=build_hangup_twiml("Sorry, this call session could not be found."), media_type="text/xml")
+        call_doc = crm_store.get_call(call_id)
+        if not call_doc:
+            return Response(content=build_hangup_twiml("Sorry, this call session could not be found."), media_type="text/xml")
 
-    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
-    lang = call_doc.get("language") or "en"
+        agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
+        lang = call_doc.get("language") or "en"
 
-    # DTMF shortcuts: 1=English, 2=Hindi, 0=Live Transfer or Callback
-    if digits and not raw_speech:
-        if digits == "2":
-            crm_store.update_call(call_id, language="hi")
-            msg = "हिंदी भाषा चुन ली गई है। बताइए मैं क्या मदद कर सकती हूँ?"
-            play_url = await _twilio_play_url(base_url, msg, "hi")
-            return Response(content=build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url), media_type="text/xml")
-        if digits == "1":
-            crm_store.update_call(call_id, language="en")
-            msg = "Switched to English. How can I assist you?"
-            play_url = await _twilio_play_url(base_url, msg, "en")
-            return Response(content=build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url), media_type="text/xml")
-        if digits == "0":
-            xfer = (agent_cfg.get("transfer_phone") or config.TRANSFER_PHONE_NUMBER or "").strip()
-            await asyncio.to_thread(end_call, call_id)
-            if xfer:
-                msg = "हमारी सीनियर टीम से अभी कनेक्ट कर रही हूँ।" if lang == "hi" else "Connecting you to our senior team right now."
+        if digits and not raw_speech:
+            if digits == "2":
+                crm_store.update_call(call_id, language="hi")
+                msg = "हिंदी भाषा चुन ली गई है। बताइए मैं क्या मदद कर सकती हूँ?"
+                play_url = await _twilio_play_url(base_url, msg, "hi")
+                return Response(content=build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url), media_type="text/xml")
+            if digits == "1":
+                crm_store.update_call(call_id, language="en")
+                msg = "Switched to English. How can I assist you?"
+                play_url = await _twilio_play_url(base_url, msg, "en")
+                return Response(content=build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url), media_type="text/xml")
+            if digits == "0":
+                xfer = (agent_cfg.get("transfer_phone") or config.TRANSFER_PHONE_NUMBER or "").strip()
+                await asyncio.to_thread(end_call, call_id)
+                if xfer:
+                    msg = "हमारी सीनियर टीम से अभी कनेक्ट कर रही हूँ।" if lang == "hi" else "Connecting you to our senior team right now."
+                    play_url = await _twilio_play_url(base_url, msg, lang)
+                    return Response(content=build_transfer_twiml(msg, xfer, language=lang, play_url=play_url), media_type="text/xml")
+                msg = "हमारी सीनियर टीम जल्द ही आपसे संपर्क करेगी। धन्यवाद!" if lang == "hi" else "Our senior team will call you back shortly. Thank you!"
                 play_url = await _twilio_play_url(base_url, msg, lang)
-                return Response(content=build_transfer_twiml(msg, xfer, language=lang, play_url=play_url), media_type="text/xml")
-            msg = "हमारी सीनियर टीम जल्द ही आपसे संपर्क करेगी। धन्यवाद!" if lang == "hi" else "Our senior team will call you back shortly. Thank you!"
+                return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
+
+        if raw_speech and HANGUP_RE.search(raw_speech):
+            await asyncio.to_thread(end_call, call_id)
+            msg = "Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!" if lang == "hi" else "Thank you for speaking with Fuerte Developers. Have a great day!"
             play_url = await _twilio_play_url(base_url, msg, lang)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
-    # Explicit hangup phrase (matches "ok bye", "bye bye", "alvida", "call cut karo")
-    if raw_speech and HANGUP_RE.search(raw_speech):
-        await asyncio.to_thread(end_call, call_id)
-        msg = "Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!" if lang == "hi" else "Thank you for speaking with Fuerte Developers. Have a great day!"
-        play_url = await _twilio_play_url(base_url, msg, lang)
-        return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
+        if raw_speech:
+            cleaned = normalize_telephony_stt(raw_speech)
 
-    if raw_speech:
-        cleaned = normalize_telephony_stt(raw_speech)
+            if conf_str:
+                try:
+                    conf = float(conf_str)
+                except ValueError:
+                    conf = 1.0
+                if conf < config.MIN_STT_CONFIDENCE and not rag_engine.retrieve(cleaned, top_k=1) and not (GREETING_RE.search(cleaned) or ACK_RE.search(cleaned) or GOODBYE_TURN_RE.search(cleaned)):
+                    prompt = "माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, your voice wasn't clear. Could you please repeat your question?"
+                    play_url = await _twilio_play_url(base_url, prompt, lang)
+                    return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
 
-        # Low-confidence noisy telephony audio guard (stops misheard single words from hallucinating!)
-        if conf_str:
-            try:
-                conf = float(conf_str)
-            except ValueError:
-                conf = 1.0
-            if conf < config.MIN_STT_CONFIDENCE and not rag_engine.retrieve(cleaned, top_k=1) and not (GREETING_RE.search(cleaned) or ACK_RE.search(cleaned) or GOODBYE_TURN_RE.search(cleaned)):
-                prompt = "माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, your voice wasn't clear. Could you please repeat your question?"
-                play_url = await _twilio_play_url(base_url, prompt, lang)
-                return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
+            turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
+            print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
 
-        turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
-        print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
+            action = turn_res.get("tool_action") or {}
+            play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
 
-        action = turn_res.get("tool_action") or {}
-        play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
+            if action.get("name") == "mark_dnd":
+                await asyncio.to_thread(end_call, call_id)
+                return Response(content=build_hangup_twiml(turn_res["reply"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
 
-        if action.get("name") == "mark_dnd":
+            if action.get("name") == "transfer_call" and action.get("transfer_phone"):
+                await asyncio.to_thread(end_call, call_id)
+                return Response(content=build_transfer_twiml(turn_res["reply"], action["transfer_phone"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
+
+            return Response(content=build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url), media_type="text/xml")
+
+        if silence >= 3:
             await asyncio.to_thread(end_call, call_id)
-            return Response(content=build_hangup_twiml(turn_res["reply"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
+            msg = "लगता है आप व्यस्त हैं। हम बाद में कॉल करेंगे, धन्यवाद!" if lang == "hi" else "It seems you may be busy right now. We will follow up later. Thank you!"
+            play_url = await _twilio_play_url(base_url, msg, lang)
+            return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
-        if action.get("name") == "transfer_call" and action.get("transfer_phone"):
-            await asyncio.to_thread(end_call, call_id)
-            return Response(content=build_transfer_twiml(turn_res["reply"], action["transfer_phone"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
-
-        return Response(content=build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url), media_type="text/xml")
-
-    if silence >= 3:
-        await asyncio.to_thread(end_call, call_id)
-        msg = "लगता है आप व्यस्त हैं। हम बाद में कॉल करेंगे, धन्यवाद!" if lang == "hi" else "It seems you may be busy right now. We will follow up later. Thank you!"
-        play_url = await _twilio_play_url(base_url, msg, lang)
-        return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
-
-    prompt = "जी, मैं सुन रही हूँ, बताइए?" if lang == "hi" else "Yes, I'm listening. Please go ahead."
-    play_url = await _twilio_play_url(base_url, prompt, lang)
-    return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
+        prompt = "जी, मैं सुन रही हूँ, बताइए?" if lang == "hi" else "Yes, I'm listening. Please go ahead."
+        play_url = await _twilio_play_url(base_url, prompt, lang)
+        return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
+    except Exception as exc:
+        print(f"[TWILIO_GATHER_ERR] call={call_id} err={exc!r}", flush=True)
+        fallback = "माफ़ कीजिए, कुछ तकनीकी दिक्कत आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, there was a brief glitch. Could you please repeat your question?"
+        return Response(content=build_gather_twiml(fallback, action_url, language=lang, next_silence=0), media_type="text/xml")
 
 
 @app.post("/api/twilio/status/{call_id}")
