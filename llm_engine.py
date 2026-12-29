@@ -174,9 +174,24 @@ def detect_language_switch(current_lang: str, user_text: str) -> str:
     cleaned = strip_brand_phrases(t)
     if DEVANAGARI_RE.search(cleaned):
         return "hi"
-    if len(HINDI_WORDS_RE.findall(cleaned)) >= 2:
+    hi_hits = len(HINDI_WORDS_RE.findall(cleaned))
+    if hi_hits >= 2:
         return "hi"
+    # Switch smoothly back to English when caller speaks a clear English sentence (0 Hindi words, >= 4 English words)
+    if current_lang == "hi" and hi_hits == 0 and re.findall(r"\b[a-zA-Z]{2,}\b", cleaned).__len__() >= 4:
+        return "en"
     return current_lang
+
+
+def _trim_incomplete_tail(text: str) -> str:
+    """If an LLM reply hits max_tokens mid-sentence, trim back to the last complete sentence."""
+    s = (text or "").strip()
+    if not s or s[-1] in ".!?।":
+        return s
+    last_end = max(s.rfind("."), s.rfind("!"), s.rfind("?"), s.rfind("।"))
+    if last_end >= max(25, len(s) // 2):
+        return s[: last_end + 1].strip()
+    return s
 
 
 def _off_topic_redirect(language: str, assistant_name: str, company_name: str) -> str:
@@ -252,7 +267,7 @@ class LocalLLMEngine:
         lang_rule = (
             "Reply strictly in natural spoken ENGLISH."
             if language == "en"
-            else "Reply in warm, natural, everyday HINDI (Devanagari script, keeping brand/tech names like Fuerte Developers, Billing Sphere, FD CRM, BOTLens, SEO, SMM, GST in English letters). Use simple natural Hindi words."
+            else "Reply in warm, simple, everyday HINDI written strictly in DEVANAGARI script (e.g. 'हम डिजिटल मार्केटिंग, वेबसाइट, ऐप और GST सर्विस देते हैं'). Do NOT write Romanized Hindi like 'Hum pradan karte hain' or heavy words like 'shakhason'/'vyavsayik karyavahi'. Keep brand/tech words (Fuerte Developers, SEO, SMM, GST, ERP, CRM, Meta Ads) in English."
         )
         lead_name = lead_context.get("name") or "the caller"
         lead_company = lead_context.get("company") or ""
@@ -288,8 +303,8 @@ class LocalLLMEngine:
             f"{rag_context or 'NO VERIFIED MATCH — politely clarify what the caller wants regarding Fuerte Developers.'}\n\n"
             "CONVERSATION RULES (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
             f"{grounding_rule}"
-            "- Speak warmly and concisely in 1 to 2 crisp spoken sentences (15-40 words). No markdown, bullets, emojis, quotes, or robotic lists.\n"
-            "- When asked broadly about services, summarize ALL four service pillars (Digital Marketing/SEO/Ads, Web/App & ERP Software, Branding/Packaging Design, and Business Tax/GST/Trademark Legal Solutions) — do NOT limit to only Digital Marketing.\n"
+            "- Speak warmly and concisely in 1 to 2 short spoken sentences (MAX 40 words total — summarize concisely, never ramble or list 15 items). No markdown, bullets, emojis, quotes, or robotic lists.\n"
+            "- When asked broadly about services, mention all four pillars briefly (Digital Marketing, Web/App & ERP Software, Branding & Packaging, and Business Tax/GST/Trademark Legal Solutions) in one smooth sentence — do NOT limit to only Digital Marketing.\n"
             "- Do NOT say robotic counts like '4 main services' or '5 main services'.\n"
             "- Do NOT repeat your own name mid-conversation unless directly asked who you are.\n"
             "- For published marketing plans (SMM Silver ₹29,999/mo, Gold ₹49,999/mo, Meta Ads ₹5,000/1mo, Google AdWords ₹10,000/1mo, FAIDEPRO ₹500/yr, Digital Card $10/yr), quote ONLY what appears in the KB above; for custom software/web/app/SEO, explain it starts with a free consultation and custom scope-based proposal (excluding GST).\n"
@@ -620,7 +635,7 @@ class LocalLLMEngine:
             messages.append({"role": role, "content": turn.get("content", "")})
         messages.append({"role": "user", "content": text})
 
-        reply_text, used_backend = self._run_llm(messages, max_tokens=145)
+        reply_text, used_backend = self._run_llm(messages, max_tokens=210)
         if not reply_text:
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent)
 
@@ -629,7 +644,7 @@ class LocalLLMEngine:
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent) if hits else _off_topic_redirect(new_lang, assistant_name, company_name)
             used_backend = "drift_guard"
 
-        reply_text = re.sub(r"[*_`]", "", reply_text).strip()
+        reply_text = _trim_incomplete_tail(re.sub(r"[*_`]", "", reply_text).strip())
 
         return {
             "reply": reply_text,
