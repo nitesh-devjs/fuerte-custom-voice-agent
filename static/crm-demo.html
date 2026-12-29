@@ -911,44 +911,49 @@ Payload includes: call_id, lead_id, status, duration_sec,
 
     async function startCall(leadId, channel = 'crm-1click-demo') {
       showBanner(''); stopLivePoll();
-      const agent_id = document.getElementById('activeAgentSelect')?.value || 'riya_fuerte';
-      const r = await fetch('/api/crm/call-lead', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lead_id, agent_id, channel })
-      });
-      const j = await r.json();
-      if (!j.ok) return showBanner(j.detail || 'Call failed');
+      try {
+        const agent_id = document.getElementById('activeAgentSelect')?.value || 'riya_fuerte';
+        const r = await fetch('/api/crm/call-lead', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lead_id: leadId, agent_id, channel })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) return showBanner(j.detail || 'Call failed');
 
-      activeCallId = j.call_id; activeCallLang = j.language || 'en';
-      document.getElementById('chatBox').innerHTML = '';
-      document.getElementById('endBtn').style.display = 'inline-flex';
-      if (channel === 'twilio') {
-        document.getElementById('activeTitle').textContent = `📱 Live Phone Call: ${j.name}`;
-        document.getElementById('activeMeta').textContent = `Dialing ${j.phone} from ${j.twilio?.from || ''} · Auto-refreshing live transcript`;
-        ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
-        appendMsg('assistant', `Dialing ${j.phone} from ${j.twilio?.from || ''}... Pick up your phone!`, `Twilio: ${j.twilio?.status || 'queued'}`);
-        livePollTimer = setInterval(async () => {
-          try {
-            const sj = await (await fetch(`/api/crm/calls/${activeCallId}`)).json();
-            if (!sj.ok || !sj.call) return;
-            renderTranscript(sj.call.transcript);
-            if (sj.call.status === 'completed') {
-              stopLivePoll();
-              appendMsg('assistant', `Call ended (${sj.call.duration_sec}s) · ${sj.call.disposition || sj.call.outcome} · Score ${sj.call.lead_score || 0}`, sj.call.conversation_summary);
-              document.getElementById('endBtn').style.display = 'none';
-              activeCallId = null;
-              refreshAll();
-            }
-          } catch {}
-        }, 2500);
-      } else {
-        document.getElementById('activeTitle').textContent = `💬 Chat Simulator: ${j.name}`;
-        document.getElementById('activeMeta').textContent = `Browser mic/text test · Context summary loaded: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
-        ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = false);
-        appendMsg('assistant', j.opening_greeting, `Riya · ${j.language.toUpperCase()} · Opening`);
-        speakText(j.opening_greeting, j.language);
+        activeCallId = j.call_id; activeCallLang = j.language || 'en';
+        document.getElementById('chatBox').innerHTML = '';
+        document.getElementById('endBtn').style.display = 'inline-flex';
+        if (channel === 'twilio') {
+          document.getElementById('activeTitle').textContent = `📱 Live Phone Call: ${j.name}`;
+          document.getElementById('activeMeta').textContent = `Dialing ${j.phone} from ${j.twilio?.from || ''} · Auto-refreshing live transcript`;
+          ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
+          appendMsg('assistant', `Dialing ${j.phone} from ${j.twilio?.from || ''}... Pick up your phone!`, `Twilio: ${j.twilio?.status || 'queued'}`);
+          livePollTimer = setInterval(async () => {
+            try {
+              const sr = await fetch(`/api/crm/calls/${activeCallId}`);
+              const sj = await sr.json();
+              if (!sj.ok || !sj.call) return;
+              renderTranscript(sj.call.transcript);
+              if (sj.call.status === 'completed') {
+                stopLivePoll();
+                appendMsg('assistant', `Call ended (${sj.call.duration_sec}s) · ${sj.call.disposition || sj.call.outcome} · Score ${sj.call.lead_score || 0}`, sj.call.conversation_summary);
+                document.getElementById('endBtn').style.display = 'none';
+                activeCallId = null;
+                refreshAll();
+              }
+            } catch {}
+          }, 2500);
+        } else {
+          document.getElementById('activeTitle').textContent = `💬 Chat Simulator: ${j.name}`;
+          document.getElementById('activeMeta').textContent = `Browser mic/text test · Context summary loaded: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
+          ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = false);
+          appendMsg('assistant', j.opening_greeting, `Riya · ${j.language.toUpperCase()} · Opening`);
+          speakText(j.opening_greeting, j.language);
+        }
+        loadCalls();
+      } catch (err) {
+        showBanner('Call error: ' + (err?.message || err));
       }
-      loadCalls();
     }
 
     async function sendTurn() {

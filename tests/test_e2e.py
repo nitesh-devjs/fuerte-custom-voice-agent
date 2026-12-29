@@ -59,7 +59,9 @@ def test_pages_and_swagger_docs():
     for path in ["/", "/crm-demo", "/docs", "/openapi.json"]:
         r = client.get(path)
         assert r.status_code == 200, f"{path} returned {r.status_code}"
-    assert "Fuerte" in client.get("/crm-demo").text
+    html = client.get("/crm-demo").text
+    assert "Fuerte" in html
+    assert "lead_id: leadId" in html, "startCall must map leadId parameter to lead_id JSON field"
 
 
 def test_rag_retrieval_accuracy():
