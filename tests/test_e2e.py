@@ -231,6 +231,16 @@ def test_strict_grounding_blocks_forecasting_and_offtopic():
         assert tr["backend"] not in {"domain_guard", "faq_fast_path"}, f"Open Q&A wrongly routed/hijacked {rq!r}: {tr}"
         assert "openai" not in tr["reply"].lower() and "gemini" not in tr["reply"].lower() and "groq" not in tr["reply"].lower()
 
+    # 3. Real typo/STT replay from call_4a448bc901d9 ("were is your bracn") MUST return Rajkot/Gurugram, NEVER Ahmedabad/US!
+    t_br = client.post(f"/api/crm/call-lead/{open_cid}/turn", json={"text": "were is your bracn"}).json()
+    br_low = t_br["reply"].lower()
+    assert "rajkot" in br_low and "gurugram" in br_low, f"Wrong branch answer for typo: {t_br}"
+    assert "ahmedabad" not in br_low and "gandhinagar" not in br_low and "united states" not in br_low
+
+    # 4. System prompt ALWAYS carries verified Fuerte core fact card even when RAG returns 0 hits
+    sys_p = agent_app.llm_engine.build_system_prompt({"name": "Test"}, "", "en")
+    assert "Rajkot" in sys_p and "Gurugram" in sys_p and "Aditya Prakash" in sys_p and "NO branch in Ahmedabad" in sys_p
+
 
 def test_one_click_crm_call_lifecycle_and_webhook():
     leads_resp = client.get("/api/crm/leads")

@@ -151,11 +151,25 @@ def normalize_telephony_stt(raw_speech: str) -> str:
     if low in {"hu r u", "hu ru", "who r u"}:
         return "who are you"
     replacements = [
+        (r"\bwere\s+(is|are)\b", r"where \1"),
+        (r"\b(bracn|brnch|brach|branc|brnchs|bracns)\b", "branch"),
+        (r"\b(offis|ofice|offce|ofis)\b", "office"),
+        (r"\b(offises|ofices|offces|ofises)\b", "offices"),
+        (r"\b(adrs|adres|addres|addrees|adrees)\b", "address"),
+        (r"\b(locatn|locaton|locashun)\b", "location"),
+        (r"\b(contct|cntct)\b", "contact"),
+        (r"\b(servis|servce|srvc)\b", "service"),
+        (r"\b(servises|servces|servicing|srvcs)\b", "services"),
+        (r"\b(prcing|prisng)\b", "pricing"),
+        (r"\b(fonder|faunder)\b", "founder"),
+        (r"\b(devloper|devlopr)\b", "developer"),
+        (r"\b(devlopers|devloprs)\b", "developers"),
+        (r"\b(ecomerce|e-comerce)\b", "eCommerce"),
         (r"\b(forty|40|for the|forte|fort)\s+developers?\b", "Fuerte Developers"),
+        (r"\bfuert\b", "Fuerte"),
         (r"\bfuerta\b", "Fuerte"),
         (r"\bfuerza\b", "Fuerte"),
         (r"\b(your|company|who is the)\s+foundation\b", r"\1 founder and founded"),
-        (r"\bservicing\b", "services"),
         (r"\bbilling\s+is\s+fear\b", "Billing Sphere"),
         (r"\b(board|bot)\s+(lens|lands)\b", "BOTLens"),
         (r"\bapka\s+care\b", "Aapka Care"),
@@ -367,6 +381,20 @@ def _extract_slot_hint(text: str) -> str:
     return t.group(0).strip() if t else "Next available slot"
 
 
+CORE_FUERTE_FACTS = (
+    "ALWAYS-ON VERIFIED FUERTE DEVELOPERS FACT CARD (NEVER CONTRADICT OR INVENT BEYOND THIS):\n"
+    "- Company: Fuerte Developers Pvt. Ltd. (fuertedevelopers.in / fuertedevelopers.com), founded 2016-2017, 100+ team, 4.2 Google rating, 1,000+-10,000+ clients.\n"
+    "- Founders: Aditya Prakash (Founder & CEO), Co-Founder Pooja Gangwani. Tech team includes Snehil Singh, Rahul Pal, Bharat Kadavala, Brij Parekh, Vijay Devaliya, Tirth Aghara.\n"
+    "- ONLY REAL OFFICES/BRANCHES: (1) Head Office Rajkot: 405 The Spire, 150 Feet Ring Rd, Madhapar, Rajkot, Gujarat; "
+    "(2) Branch Gurugram/New Delhi: 806 Platinum Tower, Sector 47, Gurugram, Haryana 122018; "
+    "(3) Dubai: FZ Meydan Grandstand, UAE; (4) Canada: Radhika Dasani. "
+    "There is NO branch in Ahmedabad, Gandhinagar, Mumbai, Bangalore, or the United States — NEVER invent any unlisted office!\n"
+    "- Contact & Hours: +91 97240 00697, +91 79904 86477 | contact@fuertedevelopers.com, info@fuertedevelopers.in, hr@fuertedevelopers.in | Mon-Sat 10 AM-7 PM (1st/3rd Sat half day, 2nd/4th Sat full day).\n"
+    "- Services: Digital Marketing (SEO, AI SEO, Local SEO, SMO, SMM, Google/Meta Ads), Web/Shopify/Mobile App/Custom Software & ERP, Branding & Design (Logo, UI/UX, Packaging, Store/Food Cart, Video), Business Tax/Registration/Legal (Pvt Ltd/LLP/OPC, GST, ITR, Trademark, MSME/IEC, DSC, Accounting, CIBIL, Court Work).\n"
+    "- Products & Published Plans (excl. GST): FAIDEPRO ₹500/yr, FAIDEPRO IMF $30-$70/yr, Billing Sphere POS, FD CRM + HRMS + AI Voice Agent, BOTLens face attendance, Aapka Care clinic software, Aapka Parking, Imagedoor $20/yr, Digital Card $10/yr; SMM Silver ₹29,999/mo, Gold ₹49,999/mo, Meta Ads ₹5,000 (1mo)/₹15,000 (3mo), Google AdWords ₹10,000 (1mo)/₹30,000 (3mo).\n"
+)
+
+
 class LocalLLMEngine:
     def __init__(self, rag: LocalRAGEngine):
         self.rag = rag
@@ -431,18 +459,18 @@ class LocalLLMEngine:
             "politely ask them to repeat in 1 short sentence and offer to help with services, products, packages, or booking a consultation.\n"
             if strict_grounding
             else (
-                "- OPEN SMART Q&A (ANSWER ANY QUESTION): You represent Fuerte Developers, AND if the caller asks ANY random or general question "
-                "(GK, math, science, history, coding, business advice, jokes, 'what is forecasting?', etc.), "
-                "ANSWER it directly, accurately, and naturally in 1 short spoken sentence (max 25 words) — NEVER refuse just because it is not in the KB! "
-                "For live real-time info you cannot access (today's live weather, live cricket scores, current stock price), say briefly in 1 sentence that you don't have live updates right now. "
-                "Never read dry textbook lectures or say 'as an AI language model'. For Fuerte Developers facts/prices, use ONLY the verified KB below.\n"
+                "- OPEN SMART Q&A (TWO STRICT RULES): "
+                "(A) If the caller asks ANYTHING about Fuerte Developers, 'you'/'your', branches, offices, locations, services, products, founders, team, prices, policies, timings, or contact — use ONLY the Verified Core Fact Card & Knowledge Base below! NEVER invent cities, branches (no Ahmedabad/Gandhinagar/US/Mumbai), founders, phone numbers, prices, or guarantees; if unsure, offer to confirm with our team at +91 97240 00697. "
+                "(B) If the caller asks a pure general/random question NOT about Fuerte Developers (GK, math, science, history, coding, jokes, 'what is forecasting?', general business tips), ANSWER it directly, accurately, and naturally in 1 short spoken sentence (max 25 words) — NEVER refuse just because it is not in the KB! "
+                "For live real-time info you cannot access (today's weather, live cricket scores, current stock prices), say briefly in 1 sentence that you don't have live updates right now. Never say 'as an AI language model'.\n"
             )
         )
 
+        core_card = f"{CORE_FUERTE_FACTS}\n" if company_name.lower().startswith("fuerte") else ""
         no_match_hint = (
             "NO VERIFIED MATCH — politely clarify what the caller wants regarding Fuerte Developers."
             if strict_grounding
-            else "No specific Fuerte KB entry matched — answer the caller's general/random question accurately and concisely in 1 short sentence without inventing Fuerte Developers prices or policies."
+            else "No extra KB chunk retrieved — for Fuerte Developers questions rely strictly on the Verified Core Fact Card above; for general random questions answer accurately in 1 short sentence."
         )
 
         persona_block = f"CUSTOM AGENT INSTRUCTIONS:\n{apply_dynamic_variables(persona, {**lead_context, **(dyn_vars if isinstance(dyn_vars, dict) else {})})}\n\n" if persona else ""
@@ -458,13 +486,14 @@ class LocalLLMEngine:
             f"- Previous Conversation Summary: {prev_summary}\n"
             f"- CRM Notes: {notes}\n"
             f"{dyn_block + chr(10) if dyn_block else ''}\n"
+            f"{core_card}"
             "VERIFIED KNOWLEDGE BASE (ONLY SOURCE OF COMPANY FACTS — DO NOT INVENT FACTS):\n"
             f"{rag_context or no_match_hint}\n\n"
             "CONVERSATION RULES (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
             f"{grounding_rule}"
             "- Speak warmly and concisely in 1 to 2 short spoken sentences (MAX 30 words / ~200 characters total — never ramble or list many items). No markdown, bullets, emojis, quotes, or robotic lists.\n"
-            "- When asked broadly about services, mention all four pillars briefly (Digital Marketing, Web/App & ERP Software, Branding & Packaging, and Business Tax/GST/Trademark Legal Solutions) in one smooth sentence — do NOT limit to only Digital Marketing.\n"
-            "- Do NOT say robotic counts like '4 main services' or '5 main services'.\n"
+            "- When asked broadly about services, mention Digital Marketing & AI SEO, Web/App & ERP Software, Branding & Design, and Business Tax/GST/Trademark Legal Solutions naturally in one smooth sentence — do NOT limit to only Digital Marketing.\n"
+            "- Do NOT say robotic phrases like '4 main services', 'four main service pillars', or '5 main services'.\n"
             "- Do NOT repeat your own name mid-conversation unless directly asked who you are.\n"
             "- For published marketing plans (SMM Silver ₹29,999/mo, Gold ₹49,999/mo, Meta Ads ₹5,000/1mo, Google AdWords ₹10,000/1mo, FAIDEPRO ₹500/yr, Digital Card $10/yr), quote ONLY what appears in the KB above; for custom software/web/app/SEO, explain it starts with a free consultation and custom scope-based proposal (excluding GST).\n"
             "- NEVER invent unpublished discounts or guarantee #1 Google rankings.\n"
