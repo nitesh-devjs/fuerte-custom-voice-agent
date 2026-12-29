@@ -109,6 +109,60 @@ def test_followup_process_no_repeat_faq_and_short_play_token(monkeypatch):
     assert r_fb.status_code == 200 and "<Say " in r_fb.text and "<Play>" not in r_fb.text
 
 
+def test_replay_call_bffbbbfc2a00_fixes(monkeypatch):
+    """Exact regression replay of all 4 turns from live mobile call_bffbbbfc2a00."""
+    import asyncio as _asyncio
+    import re as _re
+
+    c_resp = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"})
+    assert c_resp.status_code == 200
+    cid = c_resp.json()["call_id"]
+
+    async def _slow_valid_tts(txt, lang="en"):
+        await _asyncio.sleep(4.2)  # exceeds old 4.0s timeout, succeeds under new 9.0s cap
+        return b"ID3" + (b"\x00" * 900), "audio/mpeg", "edge_tts_neural"
+
+    monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
+    monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_valid_tts)
+
+    # Turn 1: about your services -> services_overview fast path
+    t1 = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "about your services"}).json()
+    assert t1["backend"] == "faq_fast_path" and "services_overview" in t1["rag_sources"]
+
+    # Turn 2: Tell me about your business. -> overview (NOT domain_guard!)
+    t2 = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "Tell me about your business."}).json()
+    assert t2["backend"] != "domain_guard", f"business question wrongly blocked: {t2}"
+    assert "fuerte" in t2["reply"].lower() and "overview" in t2["rag_sources"]
+
+    # Turn 3: I want a meeting with your engineer team. -> booking_tool (NOT leadership!)
+    t3 = client.post(f"/api/crm/call-lead/{cid}/turn", json={"text": "I want a meeting with your engineer team."}).json()
+    assert t3["backend"] == "booking_tool", f"expected booking_tool, got {t3}"
+    assert t3["tool_action"]["name"] == "book_appointment"
+    assert "aditya" not in t3["reply"].lower()
+    apts = client.get("/api/crm/appointments").json()["appointments"]
+    assert any(a["call_id"] == cid for a in apts)
+
+    # Turn 4: eCommerce + Indian team over Twilio gather with 4.2s TTS -> MUST stay <Play>, NEVER <Say> fallback!
+    r4 = client.post(
+        f"/api/twilio/gather/{cid}",
+        data={"SpeechResult": "I want to communicate with your Indian team for my eCommerce website."},
+    )
+    assert r4.status_code == 200
+    assert "/api/tts-cache/" in r4.text and ".mp3</Play>" in r4.text, f"Voice fell back to <Say>: {r4.text}"
+    assert "<Say " not in r4.text
+    m = _re.search(r"<Play>https://example\.com(/api/tts-cache/[a-f0-9]+\.mp3)</Play>", r4.text)
+    assert m and client.get(m.group(1)).status_code == 200
+
+    # Confirm debug event recorded tts_ms and used_play=True
+    ev = [e for e in client.get("/api/debug/twilio-events").json()["events"] if e.get("call_id") == cid and e.get("event") == "gather_turn"]
+    assert ev and ev[0]["used_play"] is True and ev[0]["tts_ms"] >= 4000
+    assert ev[0]["backend"] not in {"domain_guard", "faq_fast_path"} or "leadership" not in str(ev[0])
+    last_turn = client.get(f"/api/crm/calls/{cid}").json()["call"]["transcript"][-1]["content"].lower()
+    assert "aditya" not in last_turn and "didn't catch" not in last_turn
+    assert any(w in last_turn for w in ["ecommerce", "e-commerce", "shopify", "website", "web"])
+
+
 def test_rag_retrieval_accuracy():
     cases = [
         ("Who are the founders?", "leadership", "Aditya Prakash"),

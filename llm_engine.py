@@ -54,9 +54,12 @@ DND_RE = re.compile(
 )
 
 BOOKING_RE = re.compile(
-    r"(\b(book (a )?(demo|call|meeting|appointment|consultation)|schedule (a )?(demo|call|meeting|appointment)|"
-    r"fix (a )?(demo|meeting)|tomorrow at|slot|appointment)\b|"
-    r"(demo book|meeting fix|kal .*baje|appointment book|time fix))",
+    r"(\b((book|schedule|fix|arrange|set up|setup)\s+(a\s+|an\s+|the\s+|my\s+)?(demo|call|meeting|appointment|consultation|slot)|"
+    r"(want|would like|need|like)\s+(a\s+|an\s+|to\s+have\s+(a\s+|an\s+)?|to\s+set up\s+(a\s+|an\s+)?)(meeting|demo|appointment|consultation)|"
+    r"(want|would like|need)\s+to\s+(meet|book|schedule)\b|"
+    r"meeting\s+with\b|meet\s+(with\s+)?(your|the|our)\b|"
+    r"tomorrow at|slot|appointment)\b|"
+    r"(demo book|meeting fix|meeting chahiye|meeting karna|kal .*baje|appointment book|time fix))",
     re.IGNORECASE,
 )
 
@@ -107,6 +110,11 @@ FOLLOWUP_INTENT_RE = re.compile(
     r"revision|revisions|tech stack|technology|framework|hosting|domain|experience|clients?|awards?|"
     r"portfolio|case stud(y|ies)|reviews?|testimonials?|hours|timing|benefits?|features?|next step|"
     r"how does it work|works?|why fuerte|who else|industries|sectors|team size|employees|branches|"
+    r"business|company|agency|firm|organi[sz]ation|about you|about yourself|who are you guys|"
+    r"what do you offer|what do you sell|tell me about your|tell me more|"
+    r"how can you help|can you help|do you provide|do you offer|do you build|do you make|do you develop|"
+    r"indian team|engineering team|engineer|engineers|dev team|sales team|support team|tech team|international|overseas|remote|"
+    r"free consult|consultation|quote|proposal|estimate|budget|charges?|rates?|fees?|examples?|samples?|projects?|startup|small business|grow my|growth|"
     r"kitne din|kitna time|kaise start|kaise hota|kaise kaam|shuru kaise)\b",
     re.IGNORECASE,
 )
@@ -204,8 +212,32 @@ def _trim_incomplete_tail(text: str) -> str:
     return s
 
 
+def _first_sentences(text: str, max_sentences: int = 2, max_chars: int = 280) -> str:
+    """Keep offline RAG fallback concise for natural phone calls and fast neural TTS."""
+    s = (text or "").strip()
+    if len(s) <= max_chars:
+        return s
+    parts = re.split(r"(?<=[.!?।])\s+", s)
+    chosen = []
+    total = 0
+    for part in parts:
+        p = part.strip()
+        if not p:
+            continue
+        if chosen and (len(chosen) >= max_sentences or total + len(p) + 1 > max_chars):
+            break
+        chosen.append(p)
+        total += len(p) + 1
+    out = " ".join(chosen).strip() if chosen else s[:max_chars].rsplit(" ", 1)[0].strip()
+    return _trim_incomplete_tail(out)
+
+
 # Exact natural spoken FAQ fast-path (0ms LLM bypass, character-matched by voice_tts pre-warm cache!)
 FAST_FAQ_REPLIES: Dict[str, Dict[str, str]] = {
+    "overview": {
+        "en": "Fuerte Developers, founded in 2016-2017, is an AI-powered marketing, web, app and ERP development, branding, and business tax and legal solutions company with over 100 team members and a 4.2 Google rating. How can we help your business?",
+        "hi": "Fuerte Developers 2016-2017 में शुरू हुई डिजिटल मार्केटिंग, वेबसाइट/ऐप/ERP डेवलपमेंट, ब्रांडिंग और बिज़नेस टैक्स व लीगल सॉल्यूशंस कंपनी है, जिसमें 100+ टीम मेंबर्स और 4.2 Google रेटिंग है। हम आपके बिज़नेस में क्या मदद कर सकते हैं?",
+    },
     "services_overview": {
         "en": "We offer Digital Marketing and AI SEO, Web, Mobile App and Custom ERP Development, Branding and Packaging Design, and Business Tax, GST, Trademark and Legal Solutions. Which area would you like to explore?",
         "hi": "हम Digital Marketing व AI SEO, Web, Mobile App व ERP Software Development, Branding व Packaging, और Business Tax, GST, Trademark व Legal Solutions देते हैं। आप किस सर्विस के बारे में जानना चाहते हैं?",
@@ -254,12 +286,27 @@ COMPLEX_QUERY_RE = re.compile(
 )
 
 
+LEADERSHIP_FAST_RE = re.compile(
+    r"\b(founder|founders|foundation|ceo|co-?founder|owner|director|aditya|pooja|who started|who owns|kaun.*founder)\b",
+    re.IGNORECASE,
+)
+
+OVERVIEW_EXCLUDE_RE = re.compile(
+    r"\b(tax|gst|itr|trademark|legal|seo|smm|website|web|app|erp|ecommerce|e-commerce|shopify|pos|crm|parking|clinic|refund|cancel|office|rajkot|gurugram|dubai|canada|price|cost|package|plan|job|career|intern|hour|timing|client|press|review|engineer|meeting)\b",
+    re.IGNORECASE,
+)
+
+
 def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]:
     """Return instant natural spoken reply for clean direct FAQ queries (skips ~750ms LLM call)."""
     if not hits or len(text) > 95 or COMPLEX_QUERY_RE.search(text):
         return None
     top_id = hits[0]["id"]
     top_score = float(hits[0].get("score") or 0.0)
+    if top_id == "leadership" and not LEADERSHIP_FAST_RE.search(text):
+        return None
+    if top_id == "overview" and OVERVIEW_EXCLUDE_RE.search(text):
+        return None
     if top_id in FAST_FAQ_REPLIES and top_score >= 4.0:
         lang = "hi" if language == "hi" else "en"
         return FAST_FAQ_REPLIES[top_id][lang]
@@ -377,7 +424,7 @@ class LocalLLMEngine:
             f"{rag_context or 'NO VERIFIED MATCH — politely clarify what the caller wants regarding Fuerte Developers.'}\n\n"
             "CONVERSATION RULES (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
             f"{grounding_rule}"
-            "- Speak warmly and concisely in 1 to 2 short spoken sentences (MAX 40 words total — summarize concisely, never ramble or list 15 items). No markdown, bullets, emojis, quotes, or robotic lists.\n"
+            "- Speak warmly and concisely in 1 to 2 short spoken sentences (MAX 30 words / ~200 characters total — never ramble or list many items). No markdown, bullets, emojis, quotes, or robotic lists.\n"
             "- When asked broadly about services, mention all four pillars briefly (Digital Marketing, Web/App & ERP Software, Branding & Packaging, and Business Tax/GST/Trademark Legal Solutions) in one smooth sentence — do NOT limit to only Digital Marketing.\n"
             "- Do NOT say robotic counts like '4 main services' or '5 main services'.\n"
             "- Do NOT repeat your own name mid-conversation unless directly asked who you are.\n"
@@ -576,7 +623,7 @@ class LocalLLMEngine:
 
         if hits:
             best = hits[0]
-            return best["content_hi"] if language == "hi" else best["content_en"]
+            return _first_sentences(best["content_hi"] if language == "hi" else best["content_en"])
 
         return _off_topic_redirect(language, assistant_name, company_name)
 
@@ -742,7 +789,7 @@ class LocalLLMEngine:
             messages.append({"role": role, "content": turn.get("content", "")})
         messages.append({"role": "user", "content": text})
 
-        reply_text, used_backend = self._run_llm(messages, max_tokens=210)
+        reply_text, used_backend = self._run_llm(messages, max_tokens=180 if new_lang == "hi" else 120)
         if not reply_text:
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent)
 

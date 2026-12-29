@@ -530,7 +530,8 @@ def get_twilio_debug_events():
     return {"ok": True, "count": len(twilio_debug_events), "events": twilio_debug_events}
 
 
-@app.api_route("/api/tts-cache/{token}.mp3", methods=["GET", "HEAD"])
+@app.get("/api/tts-cache/{token}.mp3")
+@app.head("/api/tts-cache/{token}.mp3", include_in_schema=False)
 async def tts_cached_mp3(token: str, request: Request):
     """Serve pre-synthesized MP3 with GET/HEAD + 206 Range + fixed Content-Length for rock-solid Twilio <Play>."""
     item = get_audio_token(token)
@@ -982,21 +983,36 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
 
 # ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
-async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
-    """Pre-warm & return short `/api/tts-cache/{token}.mp3` URL for Twilio <Play> (4.0s hard cap -> <Say> fallback)."""
+async def _twilio_play_meta(base_url: str, text: str, lang: str, call_id: str = "") -> tuple[str, int]:
+    """Pre-warm & return (short `/api/tts-cache/{token}.mp3` URL, tts_ms) for Twilio <Play> (9.0s cap -> <Say> fallback)."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
-        return ""
+        return "", 0
     clean_text = text[:600]
+    t0 = asyncio.get_running_loop().time()
     try:
-        audio, media_type, eng = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=4.0)
+        audio, media_type, eng = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=9.0)
     except (asyncio.TimeoutError, Exception) as exc:
-        _record_twilio_event({"event": "tts_fallback_say", "lang": lang, "err": repr(exc)[:180]})
-        print(f"[TWILIO_TTS_FALLBACK] err={exc!r}", flush=True)
-        return ""
+        tts_ms = int((asyncio.get_running_loop().time() - t0) * 1000)
+        _record_twilio_event({
+            "event": "tts_fallback_say",
+            "call_id": call_id,
+            "lang": lang,
+            "tts_ms": tts_ms,
+            "text_len": len(clean_text),
+            "err": repr(exc)[:180],
+        })
+        print(f"[TWILIO_TTS_FALLBACK] call={call_id} tts_ms={tts_ms} len={len(clean_text)} err={exc!r}", flush=True)
+        return "", tts_ms
+    tts_ms = int((asyncio.get_running_loop().time() - t0) * 1000)
     if not audio:
-        return ""
+        return "", tts_ms
     token = store_audio_token(clean_text, lang, audio, media_type or "audio/mpeg")
-    return f"{base_url}/api/tts-cache/{token}.mp3"
+    return f"{base_url}/api/tts-cache/{token}.mp3", tts_ms
+
+
+async def _twilio_play_url(base_url: str, text: str, lang: str, call_id: str = "") -> str:
+    url, _ = await _twilio_play_meta(base_url, text, lang, call_id=call_id)
+    return url
 
 
 async def _build_twilio_twiml_response(call_id: str, request: Request) -> Response:
@@ -1033,7 +1049,9 @@ async def _build_twilio_twiml_response(call_id: str, request: Request) -> Respon
         )
 
 
-@app.api_route("/api/twilio/twiml/{call_id}", methods=["GET", "POST", "HEAD"])
+@app.post("/api/twilio/twiml/{call_id}")
+@app.get("/api/twilio/twiml/{call_id}", include_in_schema=False)
+@app.head("/api/twilio/twiml/{call_id}", include_in_schema=False)
 async def twilio_twiml(call_id: str, request: Request):
     if request.method == "HEAD":
         return Response(content=b"", media_type="text/xml")
@@ -1109,7 +1127,7 @@ async def twilio_gather(call_id: str, request: Request):
             print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
 
             action = turn_res.get("tool_action") or {}
-            play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
+            play_url, tts_ms = await _twilio_play_meta(base_url, turn_res["reply"], turn_res["language"], call_id=call_id)
             _record_twilio_event({
                 "event": "gather_turn",
                 "call_id": call_id,
@@ -1117,6 +1135,8 @@ async def twilio_gather(call_id: str, request: Request):
                 "conf": conf_str,
                 "backend": turn_res["backend"],
                 "lang": turn_res["language"],
+                "tts_ms": tts_ms,
+                "text_len": len(turn_res["reply"]),
                 "used_play": bool(play_url),
                 "play_url": play_url,
             })
