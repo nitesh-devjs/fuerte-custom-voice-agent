@@ -158,5 +158,21 @@
     "keywords": ["industry", "industries", "manufacturing", "retail", "healthcare", "real estate", "construction", "education", "finance", "transport", "hospitality", "wholesale", "ecommerce"],
     "content_en": "Fuerte Developers serves 25+ industries including manufacturing, retail, healthcare, real estate, construction, education, finance, transportation, hospitality, e-commerce, and wholesale trade.",
     "content_hi": "Fuerte Developers 25+ इंडस्ट्रीज़ के लिए काम करती है — जिनमें मैन्युफैक्चरिंग, रिटेल, हेल्थकेयर, रियल एस्टेट, कंस्ट्रक्शन, एजुकेशन, फाइनेंस, ट्रांसपोर्ट, हॉस्पिटैलिटी और ई-कॉमर्स शामिल हैं।"
+  },
+  {
+    "id": "packages_pricing",
+    "category": "pricing",
+    "title": "Published Marketing & Product Packages (fuertedevelopers.in)",
+    "keywords": ["smm package", "smm plan", "social media package", "social media price", "meta ads price", "meta ads package", "facebook ads price", "google ads price", "google adwords price", "adwords package", "silver plan", "gold plan", "faidepro plan", "faidepro price", "digital card price", "monthly package", "packages", "plans"],
+    "content_en": "Published Fuerte Developers packages on fuertedevelopers.in (excluding GST unless noted): SMM Silver Plan ₹29,999/month (2 posts/day, 10 short 15s videos, 5 videos 30-50s, 45 images, weekly carousel, 2 ad campaigns, ₹20,000 ad budget scope) and Gold Plan ₹49,999/month (15 short videos, 7 longer videos, 29+ images, 2 weekly carousels, ₹50,000 ad budget scope). Meta Ads management: ₹5,000 (1 month) or ₹15,000 (3 months). Google AdWords management: ₹10,000 (1 month) or ₹30,000 (3 months). FAIDEPRO annual plan: ₹500/year; Digital Card: $10/year. Custom software, web, app, ERP, and SEO are quoted after a free consultation.",
+    "content_hi": "fuertedevelopers.in पर प्रकाशित पैकेज (GST छोड़कर): SMM Silver Plan ₹29,999/महीना (2 पोस्ट/दिन, 10 शॉर्ट वीडियो, 5 वीडियो, 45 इमेज, 2 एड कैंपेन, ₹20,000 एड बजट स्कोप) और Gold Plan ₹49,999/महीना (15 शॉर्ट वीडियो, 7 बड़े वीडियो, ₹50,000 एड बजट स्कोप)। Meta Ads: ₹5,000 (1 माह) / ₹15,000 (3 माह)। Google AdWords: ₹10,000 (1 माह) / ₹30,000 (3 माह)। FAIDEPRO सालाना ₹500/साल और Digital Card $10/साल है। वेबसाइट, ऐप, सॉफ्टवेयर और SEO का कस्टम कोट फ्री कंसल्टेशन के बाद मिलता है।"
+  },
+  {
+    "id": "ai_voice_agent",
+    "category": "product",
+    "title": "Fuerte AI Voice Calling Agent & CRM Automation",
+    "keywords": ["ai calling", "voice agent", "calling agent", "ai agent", "auto call", "crm integration", "ravan", "voice bot", "automated calling", "outbound calling"],
+    "content_en": "Fuerte Developers builds custom AI voice calling agents that integrate directly with FD CRM, Zoho, HubSpot, or any CRM via REST API and HMAC-signed post-call webhooks — enabling 1-click outbound calling with lead context, Hindi/English speech, live human transfer, appointment booking, DND compliance, transcripts, sentiment analysis, and automatic call summaries.",
+    "content_hi": "Fuerte Developers कस्टम AI वॉइस कॉलिंग एजेंट बनाती है जो FD CRM, Zoho, HubSpot या किसी भी CRM से REST API और HMAC-signed वेबहुक से जुड़ते हैं — इसमें 1-क्लिक कॉलिंग, हिंदी/इंग्लिश बातचीत, ह्यूमन ट्रांसफर, अपॉइंटमेंट बुकिंग, DND सपोर्ट, ट्रांसक्रिप्ट, सेंटीमेंट और ऑटो कॉल समरी मिलती है।"
   }
 ]

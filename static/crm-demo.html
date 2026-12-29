@@ -3,70 +3,161 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fuerte Self-Hosted Voice AI — 1-Click CRM Demo</title>
+  <title>Fuerte Self-Hosted Voice AI Console — Ravan-Grade CRM Platform</title>
   <style>
+    @property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+    @property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
     :root {
-      --bg: #0b1120; --card: #151e31; --card2: #1c2841; --border: #2c3b59;
-      --text: #f8fafc; --muted: #94a3b8; --blue: #3b82f6; --green: #22c55e;
-      --amber: #f59e0b; --red: #ef4444;
+      --bg: #070d1a; --surface: #0f172a; --card: #131f37; --card2: #192846; --border: #263859;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --blue: #2563eb;
+      --green: #22c55e; --amber: #f59e0b; --red: #ef4444; --purple: #a78bfa;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5; }
-    .wrap { max-width: 1240px; margin: 0 auto; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-    h1 { font-size: 21px; font-weight: 700; }
-    .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-    .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--card2); border: 1px solid var(--border); }
-    .b-ok { color: var(--green); border-color: rgba(34,197,94,0.35); background: rgba(34,197,94,0.1); }
-    .b-warn { color: var(--amber); border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.1); }
-    .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
-    .grid > * { min-width: 0; }
-    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; max-width: 100%; overflow: hidden; }
-    .panel h2 { font-size: 15px; margin-bottom: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-    .btn { background: var(--blue); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-    .btn:hover { opacity: 0.92; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.48; min-height: 100vh;
+    }
+    .wrap { max-width: 1320px; margin: 0 auto; padding: 18px 20px 36px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+    .row-nowrap { display: flex; gap: 8px; align-items: center; min-width: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--card2); border: 1px solid var(--border); white-space: nowrap; }
+    .b-ok { color: #4ade80; border-color: rgba(34,197,94,.38); background: rgba(34,197,94,.1); }
+    .b-warn { color: #fbbf24; border-color: rgba(245,158,11,.38); background: rgba(245,158,11,.1); }
+    .b-bad { color: #f87171; border-color: rgba(239,68,68,.4); background: rgba(239,68,68,.12); }
+    .b-info { color: #7dd3fc; border-color: rgba(56,189,248,.38); background: rgba(56,189,248,.1); }
+
+    /* Accessible Scrolling Tablist with @property edge fades */
+    .tabs-bar {
+      display: flex; overflow-x: auto; gap: 4px; border-bottom: 1px solid var(--border);
+      margin-bottom: 16px; scroll-snap-type: inline proximity; scroll-padding-inline: 2.5rem;
+      scrollbar-width: none; --fade-size: 2.5rem; --fade-dir: right; --fade-start-pos: 0; --fade-end-pos: 100%;
+      mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+        linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+      animation: reveal-fade-start linear both, hide-fade-end linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+    }
+    .tabs-bar::-webkit-scrollbar { display: none; }
+    @keyframes reveal-fade-start { to { --fade-start: var(--fade-size); } }
+    @keyframes hide-fade-end { from { --fade-end: var(--fade-size); } }
+    @supports not ((container-type: scroll-state) or (animation-timeline: scroll())) {
+      .tabs-bar { mask: none; animation: none; }
+    }
+    .tab-btn {
+      position: relative; flex: none; scroll-snap-align: start;
+      background: transparent; color: var(--muted); border: none;
+      padding: 10px 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn[aria-selected="true"] { color: var(--accent); }
+    .tab-btn[aria-selected="true"]::after {
+      content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--accent);
+    }
+    .tab-panel-inner { min-width: 0; }
+
+    /* Layout & Panels */
+    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+    .grid-eq { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .kpi-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; color: var(--text); }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+    .panel h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+    .panel h3 { font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px; }
+
+    /* Buttons & Inputs */
+    .btn { background: var(--blue); color: #fff; border: none; border-radius: 8px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
     .btn-ghost { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
     .btn-green { background: #16a34a; }
     .btn-red { background: #dc2626; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+    input, textarea, select {
+      width: 100%; min-width: 0; background: #0a1222; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit;
+    }
+    label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+
+    /* Cards & Chat Simulator */
     .lead-card { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; }
     .lead-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
-    .lead-meta { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }
-    .lead-sum { font-size: 12px; color: #cbd5e1; margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--blue); word-break: break-word; }
-    .chat-box { background: #0d1526; border: 1px solid var(--border); border-radius: 10px; height: 290px; overflow-y: auto; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .msg { max-width: 86%; padding: 8px 12px; border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
-    .msg.assistant { background: #1e3a5f; align-self: flex-start; }
-    .msg.user { background: #1f2937; border: 1px solid #374151; align-self: flex-end; }
-    .msg small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
-    .row { display: flex; gap: 8px; min-width: 0; }
-    input, textarea { flex: 1; min-width: 0; width: 100%; background: #0d1526; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .lead-meta { font-size: 12px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
+    .lead-sum { font-size: 12px; color: #cbd5e1; margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+    .chat-box { background: #080f1d; border: 1px solid var(--border); border-radius: 10px; height: 340px; overflow-y: auto; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+    .msg.assistant { background: #173052; align-self: flex-start; border: 1px solid #244775; }
+    .msg.user { background: #1e293b; border: 1px solid #334155; align-self: flex-end; }
+    .msg small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 3px; }
+    .alert { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #fecaca; border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-bottom: 10px; }
+    .alert-ok { background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); color: #bbf7d0; border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-bottom: 10px; }
+
+    /* Responsive Sticky Tables (@container) */
+    .table-wrapper { overflow: auto; max-inline-size: 100%; max-block-size: min(520px, 72vh); container-type: inline-size; border-radius: 8px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    thead { position: sticky; inset-block-start: 0; z-index: 2; background: var(--card2); }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .03em; font-weight: 700; }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--card); color: var(--text); font-weight: 600; text-transform: none; }
+    @container (width < 600px) {
+      table.stack, table.stack thead, table.stack tbody, table.stack tr, table.stack th, table.stack td { display: block; }
+      table.stack thead { display: none; }
+      table.stack tr { margin-block-end: 12px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--card2); }
+      table.stack tbody th { position: sticky; inset-block-start: 0; background: #1e2f4f; }
+      table.stack td::before { content: attr(data-label) ": "; font-weight: 700; color: var(--muted); }
+    }
+
+    /* Native Modal Dialog */
+    dialog {
+      margin: auto; max-width: min(760px, 94vw); width: 100%;
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 14px; padding: 0;
+      box-shadow: 0 24px 60px rgba(0,0,0,.6);
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgba(0,0,0,.65); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
+    .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); gap: 10px; }
+    .dlg-head h1 { font-size: 16px; }
+    .dlg-body { padding: 16px 18px; max-height: 75vh; overflow-y: auto; }
+
+    /* Bar visualizers */
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; }
+    .bar-track { flex: 1; height: 10px; background: #0a1222; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    pre.code { background: #080f1d; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 11.5px; color: #e2e8f0; margin-top: 6px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 16px 0; text-align: center; }
+    .pill-item { display: inline-flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12px; }
     @media (max-width: 640px) {
-      body { padding: 12px; }
-      h1 { font-size: 18px; }
-      .panel { padding: 12px; }
+      .wrap { padding: 12px; }
       .lead-card { flex-direction: column; align-items: stretch; }
       .lead-actions { flex-direction: row; width: 100%; }
       .lead-actions .btn { flex: 1; }
     }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
-    .empty { color: var(--muted); font-size: 13px; padding: 16px 0; text-align: center; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
       <div>
-        <h1>Fuerte Self-Hosted Voice AI — 1-Click CRM Demo</h1>
-        <div class="sub">Zero Gemini / Groq / OpenAI / Ravan · Twilio Ready + Asterisk SIP Ready · HMAC-Signed CRM Webhooks</div>
+        <h1>Fuerte Self-Hosted Voice AI Console</h1>
+        <div class="sub">Zero Gemini / Groq / OpenAI / Ravan APIs · Strict Fuerte KB Grounding · Ravan-Grade CRM Voice Platform</div>
       </div>
-      <div class="row">
-        <a class="btn btn-ghost" href="/docs" target="_blank">API Docs (/docs)</a>
-        <button class="btn btn-ghost" onclick="refreshAll()">Refresh</button>
+      <div class="row-nowrap">
+        <a class="btn btn-ghost" href="/docs" target="_blank" rel="noopener">API Docs (/docs)</a>
+        <button type="button" class="btn btn-ghost" onclick="refreshAll()">Refresh</button>
       </div>
     </header>
 
@@ -74,83 +165,335 @@
       <span class="badge">Loading system health...</span>
     </div>
 
-    <div class="grid">
-      <div>
+    <div id="globalNotice" style="display:none;"></div>
+
+    <!-- Accessible Tab Navigation -->
+    <div class="tabs-bar" role="tablist" aria-label="Voice AI Console Sections">
+      <button type="button" role="tab" class="tab-btn" id="tab-dashboard" aria-selected="true" data-panel="panel-dashboard">Dashboard</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-leads" aria-selected="false" data-panel="panel-leads">1-Click Leads &amp; Call</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-calls" aria-selected="false" data-panel="panel-calls">Call Logs</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-campaigns" aria-selected="false" data-panel="panel-campaigns">Campaigns &amp; DND</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-agents" aria-selected="false" data-panel="panel-agents">Agents &amp; Transfer</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-kb" aria-selected="false" data-panel="panel-kb">Knowledge Base</button>
+      <button type="button" role="tab" class="tab-btn" id="tab-crm" aria-selected="false" data-panel="panel-crm">Webhooks &amp; CRM API</button>
+    </div>
+
+    <!-- TAB 1: DASHBOARD & ANALYTICS -->
+    <section role="tabpanel" id="panel-dashboard" aria-labelledby="tab-dashboard" tabindex="0">
+      <div class="tab-panel-inner">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="grid-eq">
+          <div class="panel">
+            <h2><span>Sentiment Breakdown</span></h2>
+            <div id="sentimentBars" class="empty">Loading analytics...</div>
+          </div>
+          <div class="panel">
+            <h2><span>Dispositions / Outcomes</span></h2>
+            <div id="dispositionBars" class="empty">Loading analytics...</div>
+          </div>
+          <div class="panel">
+            <h2><span>Daily Call Volume</span></h2>
+            <div id="dailyBars" class="empty">No calls yet.</div>
+          </div>
+        </div>
         <div class="panel">
           <h2>
-            <span>Mock CRM Leads — 1-Click Call</span>
-            <button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="toggleAddLead()">+ Add Lead</button>
+            <span>Recent Calls</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="selectTab('tab-calls')">Open All Call Logs</button>
           </h2>
-          <div id="addLeadBox" style="display:none; background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:8px;">
-              <input id="newLeadName" placeholder="Full Name (e.g. Nitesh Kumar)" />
-              <input id="newLeadPhone" placeholder="Phone (+9198XXXXXXXX)" />
-              <input id="newLeadCompany" placeholder="Company (optional)" />
-              <input id="newLeadInterest" placeholder="Interested in (e.g. Billing Sphere)" />
+          <div id="dashRecentCalls" class="table-wrapper" tabindex="0" role="region" aria-label="Recent Calls"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 1-CLICK LEADS & LIVE SIMULATOR -->
+    <section role="tabpanel" id="panel-leads" aria-labelledby="tab-leads" hidden>
+      <div class="tab-panel-inner grid-2">
+        <div>
+          <div class="panel">
+            <h2>
+              <span>CRM Leads — 1-Click AI Call</span>
+              <div class="row">
+                <select id="activeAgentSelect" aria-label="Select AI Agent" style="width:auto; padding:5px 8px; font-size:12px;"></select>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="toggleEl('addLeadBox')">+ Add Lead</button>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="toggleEl('bulkImportBox')">Bulk Import</button>
+              </div>
+            </h2>
+
+            <div id="addLeadBox" style="display:none; background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+              <div class="form-grid">
+                <input id="newLeadName" placeholder="Full Name" />
+                <input id="newLeadPhone" placeholder="Mobile (98XXXXXXXX or +91...)" />
+                <input id="newLeadCompany" placeholder="Company (optional)" />
+                <input id="newLeadInterest" placeholder="Interest (e.g. Billing Sphere / SMM)" />
+              </div>
+              <textarea id="newLeadSummary" rows="2" placeholder="Previous conversation summary (injected automatically into AI greeting)" style="margin-bottom:8px;"></textarea>
+              <div class="row">
+                <button type="button" class="btn btn-green btn-sm" onclick="saveNewLead()">Save Lead</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="toggleEl('addLeadBox')">Cancel</button>
+              </div>
             </div>
-            <textarea id="newLeadSummary" rows="2" placeholder="Previous conversation summary (optional)" style="margin-bottom:8px;"></textarea>
-            <div class="row">
-              <button class="btn btn-green" onclick="saveNewLead()">Save Lead</button>
-              <button class="btn btn-ghost" onclick="toggleAddLead()">Cancel</button>
+
+            <div id="bulkImportBox" style="display:none; background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px;">
+              <div class="sub" style="margin-bottom:6px;">Paste JSON array or CSV lines (`name,phone,company,interested_in`)</div>
+              <textarea id="bulkInput" rows="4" placeholder="Ankit Verma,9825099112,Verma Foods,SMM Silver Plan&#10;Meera Shah,9898011223,Shah Clinic,Aapka Care" style="margin-bottom:8px;"></textarea>
+              <div class="row">
+                <button type="button" class="btn btn-green btn-sm" onclick="runBulkImport()">Import Leads</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="toggleEl('bulkImportBox')">Cancel</button>
+              </div>
             </div>
+
+            <div id="leadsList"></div>
           </div>
-          <div id="leadsList"></div>
         </div>
 
+        <div>
+          <div class="panel">
+            <h2>
+              <span id="activeTitle">Live AI Call Simulator</span>
+              <button type="button" id="endBtn" class="btn btn-red btn-sm" style="display:none;" onclick="endActiveCall()">End &amp; Sync CRM</button>
+            </h2>
+            <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click <strong>Call Phone</strong> (real mobile via Twilio) or <strong>Chat Only</strong> (browser mic + Indian neural Riya voice) on any lead.</div>
+            <div id="errorBanner" class="alert" style="display:none;"></div>
+            <div class="chat-box" id="chatBox">
+              <div class="empty">Ready for a 1-click AI call. Try testing random words like "Forecasting" — Riya stays strictly on Fuerte Developers!</div>
+            </div>
+            <div class="row-nowrap">
+              <input id="turnInput" placeholder="Speak or type what the customer says..." onkeydown="if(event.key==='Enter') sendTurn()" disabled />
+              <button type="button" id="micBtn" class="btn btn-ghost" onclick="startMic()" disabled title="Use laptop mic">🎤</button>
+              <button type="button" id="sendBtn" class="btn" onclick="sendTurn()" disabled>Send</button>
+            </div>
+            <div id="turnStatus" class="sub" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CALL LOGS & TRANSCRIPTS -->
+    <section role="tabpanel" id="panel-calls" aria-labelledby="tab-calls" hidden>
+      <div class="tab-panel-inner">
         <div class="panel">
-          <h2><span>Post-Call History &amp; Auto-Synced CRM Summaries</span></h2>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Lead</th><th>Outcome</th><th>Dur</th><th>Webhook</th><th>Summary</th></tr></thead>
-              <tbody id="callsTbody"><tr><td colspan="5" class="empty">No calls yet. Click "Call" on any lead above.</td></tr></tbody>
+          <h2>
+            <span>Call Logs &amp; Post-Call AI Intelligence</span>
+            <input id="callSearch" placeholder="Search lead, phone, outcome, summary..." style="max-width:280px;" oninput="renderCallsTable()" />
+          </h2>
+          <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="calls-caption">
+            <table class="stack">
+              <caption id="calls-caption" style="text-align:left; font-size:11px; color:var(--muted); padding-bottom:6px;">All outbound and demo calls with AI summary, disposition, sentiment, and lead score.</caption>
+              <thead><tr><th>Lead</th><th>Channel</th><th>Disposition</th><th>Sentiment</th><th>Score</th><th>Dur</th><th>Webhook</th><th>Action</th></tr></thead>
+              <tbody id="callsTbody"><tr><td colspan="8" class="empty">No calls yet.</td></tr></tbody>
             </table>
           </div>
         </div>
       </div>
+    </section>
 
-      <div>
+    <!-- TAB 4: CAMPAIGNS & DND -->
+    <section role="tabpanel" id="panel-campaigns" aria-labelledby="tab-campaigns" hidden>
+      <div class="tab-panel-inner grid-2">
         <div class="panel">
-          <h2>
-            <span id="activeTitle">Live AI Call Simulator</span>
-            <button id="endBtn" class="btn btn-red" style="display:none; padding:5px 10px; font-size:12px;" onclick="endActiveCall()">End &amp; Sync CRM</button>
-          </h2>
-          <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click "📞 Call Phone" or "💬 Chat Only" on the left — Riya automatically loads the customer's name, company &amp; previous conversation summary with natural neural Indian voice.</div>
-          <div id="errorBanner" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); color:#fecaca; border-radius:8px; padding:8px 12px; font-size:12px; margin-bottom:8px;"></div>
-          <div class="chat-box" id="chatBox">
-            <div class="empty">Ready to start a 1-click AI call...</div>
+          <h2><span>Outbound Batch Campaigns</span></h2>
+          <div class="form-grid">
+            <label class="fld">Campaign Name<input id="campName" placeholder="e.g. Rajkot Retail Outreach" /></label>
+            <label class="fld">Agent<select id="campAgent"></select></label>
+            <label class="fld">Channel<select id="campChannel"><option value="crm-1click-demo">Demo Simulator (Safe)</option><option value="twilio">Twilio Phone Calls</option></select></label>
+            <label class="fld">IST Window Start (Hr)<input id="campStart" type="number" min="0" max="23" value="9" /></label>
+            <label class="fld">IST Window End (Hr)<input id="campEnd" type="number" min="1" max="24" value="21" /></label>
           </div>
-          <div class="row">
-            <input id="turnInput" placeholder="Speak or type what the customer says..." onkeydown="if(event.key==='Enter') sendTurn()" disabled />
-            <button id="micBtn" class="btn btn-ghost" onclick="startMic()" disabled title="Use laptop mic (Web Speech API)">🎤</button>
-            <button id="sendBtn" class="btn" onclick="sendTurn()" disabled>Send</button>
+          <h3>Select Leads to Queue</h3>
+          <div id="campLeadChecks" class="row" style="margin-bottom:10px;"></div>
+          <div class="row" style="margin-bottom:14px;">
+            <button type="button" class="btn btn-green btn-sm" onclick="createCampaign()">Create Campaign</button>
           </div>
-          <div id="turnStatus" class="sub" style="margin-top:6px;"></div>
+          <div id="campaignList" class="empty">No campaigns created yet.</div>
         </div>
 
         <div class="panel">
-          <h2><span>Mock CRM Webhook Inbox (HMAC-SHA256 Signed)</span></h2>
-          <div id="webhookList" class="empty">No post-call webhooks received yet.</div>
+          <h2><span>DND / Do-Not-Call Compliance List</span></h2>
+          <div class="sub" style="margin-bottom:10px;">Numbers opted out mid-call ("stop calling me") or added manually are automatically blocked from dialing &amp; campaigns.</div>
+          <div class="row-nowrap" style="margin-bottom:10px;">
+            <input id="dndPhoneInput" placeholder="+9198XXXXXXXX" />
+            <input id="dndReasonInput" placeholder="Reason (optional)" />
+            <button type="button" class="btn btn-red btn-sm" onclick="addDnd()">Block</button>
+          </div>
+          <div id="dndList" class="empty">DND list is empty.</div>
         </div>
       </div>
-    </div>
+    </section>
+
+    <!-- TAB 5: AGENTS & TRANSFER -->
+    <section role="tabpanel" id="panel-agents" aria-labelledby="tab-agents" hidden>
+      <div class="tab-panel-inner grid-2">
+        <div class="panel">
+          <h2><span>Create / Update AI Voice Agent</span></h2>
+          <div class="form-grid">
+            <label class="fld">Agent ID<input id="agId" placeholder="e.g. riya_fuerte or smm_closer" /></label>
+            <label class="fld">Display Name<input id="agName" placeholder="Riya — Fuerte Sales" /></label>
+            <label class="fld">Assistant Name<input id="agAssistant" value="Riya" /></label>
+            <label class="fld">Default Language<select id="agLang"><option value="en">English (en-IN Neerja)</option><option value="hi">Hindi (hi-IN Swara)</option></select></label>
+            <label class="fld">Live Human Transfer Phone<input id="agTransfer" placeholder="+919724000697 (Twilio Dial)" /></label>
+            <label class="fld">Post-Call Webhook URL<input id="agWebhook" placeholder="https://your-crm.com/webhook" /></label>
+          </div>
+          <label class="fld" style="margin-bottom:8px;">Custom Opening Greeting (EN — supports {name}, {company}, {interested_in})<input id="agGreetEn" placeholder="Hello {name}, calling from Fuerte Developers about {interested_in}!" /></label>
+          <label class="fld" style="margin-bottom:8px;">Persona &amp; Guardrail Prompt<textarea id="agPersona" rows="3" placeholder="Sales qualification instructions..."></textarea></label>
+          <div class="row" style="margin-bottom:10px;">
+            <label class="pill-item"><input type="checkbox" id="agStrict" checked style="width:auto;" /> Strict KB Grounding (block off-topic drift)</label>
+            <label class="pill-item"><input type="checkbox" id="agRecord" style="width:auto;" /> Request Twilio Call Recording</label>
+          </div>
+          <button type="button" class="btn btn-green" onclick="saveAgent()">Save Agent</button>
+        </div>
+
+        <div class="panel">
+          <h2><span>Configured Agents</span></h2>
+          <div id="agentsList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: KNOWLEDGE BASE -->
+    <section role="tabpanel" id="panel-kb" aria-labelledby="tab-kb" hidden>
+      <div class="tab-panel-inner grid-2">
+        <div>
+          <div class="panel">
+            <h2><span>Add Custom Knowledge Chunk</span></h2>
+            <div class="form-grid">
+              <label class="fld">Title<input id="kbTitle" placeholder="e.g. Diwali Website Offer" /></label>
+              <label class="fld">Keywords (comma-separated)<input id="kbKeywords" placeholder="offer, diwali, discount" /></label>
+            </div>
+            <label class="fld" style="margin-bottom:8px;">Content (English)<textarea id="kbEn" rows="3" placeholder="Approved company answer Riya should speak..."></textarea></label>
+            <label class="fld" style="margin-bottom:8px;">Content (Hindi optional)<textarea id="kbHi" rows="2" placeholder="हिंदी उत्तर (वैकल्पिक)"></textarea></label>
+            <button type="button" class="btn btn-green btn-sm" onclick="addKbDoc()">Add to Live KB</button>
+          </div>
+
+          <div class="panel">
+            <h2><span>Live Website URL Indexer</span></h2>
+            <div class="sub" style="margin-bottom:8px;">Index any public page (e.g. `https://fuertedevelopers.in/...`) straight into the RAG index without redeployment.</div>
+            <div class="row-nowrap" style="margin-bottom:8px;">
+              <input id="kbUrl" placeholder="https://fuertedevelopers.in/..." />
+              <button type="button" class="btn btn-sm" onclick="indexKbUrl()">Index URL</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2><span>Test RAG Retrieval</span></h2>
+            <div class="row-nowrap" style="margin-bottom:8px;">
+              <input id="ragTestQuery" placeholder="Ask e.g. SMM silver plan price? or Forecasting" onkeydown="if(event.key==='Enter') testRag()" />
+              <button type="button" class="btn btn-sm btn-ghost" onclick="testRag()">Test</button>
+            </div>
+            <div id="ragTestOut" class="sub"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2><span>Live Knowledge Base (<span id="kbCountLabel">0</span> chunks)</span></h2>
+          <div id="kbCustomList" style="margin-bottom:12px;"></div>
+          <h3>Verified Base Fuerte Knowledge Chunks</h3>
+          <div id="kbBaseList" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: WEBHOOKS, APPOINTMENTS & CRM API -->
+    <section role="tabpanel" id="panel-crm" aria-labelledby="tab-crm" hidden>
+      <div class="tab-panel-inner grid-2">
+        <div>
+          <div class="panel">
+            <h2><span>Booked Demo Appointments (Live AI Tool)</span></h2>
+            <div id="appointmentsList" class="empty">No appointments booked yet.</div>
+          </div>
+          <div class="panel">
+            <h2><span>HMAC-SHA256 Webhook Delivery Logs</span></h2>
+            <div id="webhookLogsList" class="empty">No webhooks delivered yet.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2><span>Plug-and-Play CRM Integration (Zero Code Redesign)</span></h2>
+          <div class="sub">Use either <code>/api/crm/call-lead</code> or Ravan.ai-compatible <code>/api/v1/calling/create-call</code> from FD CRM, Zoho, HubSpot, or any CRM button:</div>
+          <pre class="code" id="curlSnippet"></pre>
+          <h3 style="margin-top:12px;">Webhook Receiver Verification (HMAC-SHA256)</h3>
+          <pre class="code">Header: X-Fuerte-Signature: sha256=&lt;hex&gt;
+Event:  X-Fuerte-Event: call.completed
+Payload includes: call_id, lead_id, status, duration_sec,
+  sentiment, outcome, disposition, lead_score, action_items,
+  extracted_fields, conversation_summary, transcript, recording_url</pre>
+          <h3 style="margin-top:12px;">Mock CRM Inbox</h3>
+          <div id="webhookInbox" class="empty">No webhooks received yet.</div>
+        </div>
+      </div>
+    </section>
   </div>
 
+  <!-- Native Transcript & AI Intelligence Modal Dialog -->
+  <dialog id="transcriptDialog" closedby="any" aria-labelledby="dlgTitle">
+    <div class="dlg-head">
+      <h1 id="dlgTitle">Call Transcript &amp; AI Analysis</h1>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('transcriptDialog').close()">Close</button>
+    </div>
+    <div class="dlg-body" id="dlgBody"></div>
+  </dialog>
+
   <script>
-    let activeCallId = null;
-    let activeCallLang = 'en';
-    let twilioConfigured = false;
-    let livePollTimer = null;
-    let activeAudio = null;
-    const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let allLeads = [], allCalls = [], allAgents = [], twilioConfigured = false;
+    let activeCallId = null, activeCallLang = 'en', livePollTimer = null, activeAudio = null;
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const toggleEl = id => { const el = document.getElementById(id); el.style.display = el.style.display === 'none' ? 'block' : 'none'; };
+
+    function notify(msg, ok = true) {
+      const el = document.getElementById('globalNotice');
+      el.className = ok ? 'alert-ok' : 'alert';
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { if (el.textContent === msg) el.style.display = 'none'; }, 4500);
+    }
 
     function showBanner(msg) {
       const el = document.getElementById('errorBanner');
-      if (!el) return;
-      if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
-      el.textContent = msg;
-      el.style.display = 'block';
+      el.textContent = msg || '';
+      el.style.display = msg ? 'block' : 'none';
     }
 
+    // Accessible Tabs Controller
+    const tabBtns = [...document.querySelectorAll('.tab-btn')];
+    function selectTab(tabId) {
+      for (const btn of tabBtns) {
+        const active = btn.id === tabId;
+        btn.setAttribute('aria-selected', String(active));
+        btn.tabIndex = active ? 0 : -1;
+        const panel = document.getElementById(btn.dataset.panel);
+        if (panel) {
+          panel.hidden = !active;
+          if (active) panel.setAttribute('tabindex', '0'); else panel.removeAttribute('tabindex');
+        }
+        if (active) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+    tabBtns.forEach((btn, idx) => {
+      btn.tabIndex = idx === 0 ? 0 : -1;
+      btn.addEventListener('click', () => selectTab(btn.id));
+      btn.addEventListener('keydown', e => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const next = tabBtns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + tabBtns.length) % tabBtns.length];
+          selectTab(next.id);
+          next.focus();
+        }
+      });
+    });
+
+    // Light-dismiss fallback for browsers without dialog closedby support
+    const dlg = document.getElementById('transcriptDialog');
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let downOutside = false;
+      const isOut = (e) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dlg.addEventListener('pointerdown', e => { downOutside = isOut(e); });
+      dlg.addEventListener('pointerup', e => { if (downOutside && isOut(e)) dlg.close(); });
+    }
+
+    // Speech playback (Restored Indian Riya edge-tts neural voice!)
     function fallbackBrowserSpeak(text, lang) {
       if (!('speechSynthesis' in window)) return;
       try {
@@ -159,9 +502,7 @@
         const want = lang === 'hi' ? 'hi-IN' : 'en-IN';
         u.lang = want;
         const voices = window.speechSynthesis.getVoices() || [];
-        const preferred = voices.find(v => v.lang === want && /natural|neural|google|microsoft/i.test(v.name))
-          || voices.find(v => v.lang === want)
-          || voices.find(v => v.lang.startsWith(lang === 'hi' ? 'hi' : 'en') && /natural|neural|google/i.test(v.name));
+        const preferred = voices.find(v => v.lang === want && /natural|neural|google|microsoft/i.test(v.name)) || voices.find(v => v.lang === want);
         if (preferred) u.voice = preferred;
         u.rate = 1.02;
         window.speechSynthesis.speak(u);
@@ -172,8 +513,7 @@
       try {
         if (activeAudio) { activeAudio.pause(); activeAudio = null; }
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-        const url = `/api/tts?lang=${encodeURIComponent(lang === 'hi' ? 'hi' : 'en')}&text=${encodeURIComponent(text)}`;
-        const audio = new Audio(url);
+        const audio = new Audio(`/api/tts?lang=${encodeURIComponent(lang === 'hi' ? 'hi' : 'en')}&text=${encodeURIComponent(text)}`);
         activeAudio = audio;
         audio.onerror = () => fallbackBrowserSpeak(text, lang);
         await audio.play();
@@ -183,108 +523,374 @@
     }
 
     async function loadHealth() {
-      const r = await fetch('/api/health');
-      const h = await r.json();
+      const h = await (await fetch('/api/health')).json();
       twilioConfigured = Boolean(h.twilio_configured);
-      const llmBadge = h.local_llm.reachable
-        ? `<span class="badge b-ok">LLM: ${esc(h.local_llm.backend)} (${esc(h.local_llm.model)})</span>`
-        : (h.local_llm.cf_backup_configured
-            ? `<span class="badge b-ok">LLM: 24/7 Open-Weight AI (${esc((h.local_llm.cf_model || 'llama-3.1-8b').split('/').pop())})</span>`
-            : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer (Start Ollama for Qwen2.5)</span>`);
-      const vadBadge = h.voice_pipeline.gpu_cuda_available
-        ? `<span class="badge b-ok">GPU CUDA Ready</span>`
-        : `<span class="badge b-warn">CPU Dev Mode (Add GPU for &lt;1s SIP)</span>`;
-      const twBadge = h.twilio_configured
-        ? `<span class="badge b-ok">Twilio Ready (${esc(h.twilio_mode)})</span>`
-        : `<span class="badge b-warn">Twilio: Add keys in .env to dial real SIM</span>`;
       const ttsMode = h.tts?.active_mode || 'browser_speech_fallback';
-      const ttsBadge = ttsMode === 'self_hosted_gpu_tts'
-        ? `<span class="badge b-ok">Voice: Self-Hosted Kokoro/GPU TTS</span>`
-        : (ttsMode === 'cloudflare_aura_plus_edge_hi'
-            ? `<span class="badge b-ok">Voice: Fast Neural 24/7 (Aura + Hindi)</span>`
-            : (ttsMode === 'edge_tts_neural_cpu'
-                ? `<span class="badge b-ok">Voice: Neural Indian (EN/HI)</span>`
-                : `<span class="badge b-warn">Voice: Browser Fallback</span>`));
+      const ttsBadge = ttsMode === 'self_hosted_gpu_tts' ? 'Voice: Self-Hosted GPU TTS'
+        : (ttsMode === 'edge_tts_neural_cpu' ? 'Voice: Indian Neural (Neerja / Swara)' : 'Voice: Browser Fallback');
+      const llmBadge = h.local_llm?.reachable
+        ? `<span class="badge b-ok">LLM: ${esc(h.local_llm.backend)} (${esc((h.local_llm.model || '').split('/').pop())})</span>`
+        : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer</span>`;
       document.getElementById('healthBadges').innerHTML = [
-        `<span class="badge b-ok">Zero 3rd-Party AI APIs</span>`,
-        twBadge,
-        ttsBadge,
-        `<span class="badge b-ok">RAG KB: ${h.rag_kb_chunks} chunks</span>`,
+        `<span class="badge b-ok">v${esc(h.version || '2.0.0')} · Zero 3rd-Party LLM APIs</span>`,
+        `<span class="badge b-ok">Strict Grounding: ${h.strict_kb_grounding ? 'ON' : 'OFF'}</span>`,
+        `<span class="badge ${twilioConfigured ? 'b-ok' : 'b-warn'}">${twilioConfigured ? `Twilio Ready (${esc(h.twilio_mode)})` : 'Twilio: Add keys in env'}</span>`,
+        `<span class="badge b-ok">${esc(ttsBadge)}</span>`,
+        `<span class="badge b-info">RAG KB: ${h.rag_kb_chunks} chunks</span>`,
+        `<span class="badge b-info">Agents: ${h.agents_count || 1}</span>`,
         llmBadge,
-        vadBadge,
-        `<span class="badge">Asterisk AudioSocket: :${h.asterisk_audiosocket_port}</span>`
+        `<span class="badge">AudioSocket :${h.asterisk_audiosocket_port}</span>`
       ].join('');
+      const base = location.origin;
+      document.getElementById('curlSnippet').textContent =
+`curl -X POST "${base}/api/v1/calling/create-call" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "agent_id": "riya_fuerte",
+    "lead_id": "FD-1001",
+    "channel": "twilio",
+    "prompt_dynamic_variables": { "offer": "Free Website Audit" },
+    "webhook_url": "https://your-crm.com/webhooks/fuerte-call"
+  }'`;
+    }
+
+    function renderBarList(elId, obj, colorVar = 'var(--accent)') {
+      const el = document.getElementById(elId);
+      const entries = Object.entries(obj || {});
+      if (!entries.length) { el.className = 'empty'; el.textContent = 'No data yet.'; return; }
+      const max = Math.max(1, ...entries.map(([, v]) => Number(v) || 0));
+      el.className = '';
+      el.innerHTML = entries.map(([k, v]) => `
+        <div class="bar-row">
+          <span style="min-width:120px; font-size:11.5px; color:#cbd5e1;">${esc(k)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((Number(v) / max) * 100)}%; background:${colorVar};"></div></div>
+          <strong style="min-width:26px; text-align:right;">${Number(v)}</strong>
+        </div>`).join('');
+    }
+
+    async function loadAnalytics() {
+      const j = await (await fetch('/api/crm/analytics')).json();
+      const m = j.metrics || {};
+      const cards = [
+        ['Total Calls', m.total_calls ?? 0, `${m.completed_calls ?? 0} completed`],
+        ['Total Minutes', m.total_minutes ?? 0, `Avg ${m.avg_duration_sec ?? 0}s / call`],
+        ['Success Rate', `${m.success_rate_pct ?? 0}%`, `${m.failed_calls ?? 0} failed`],
+        ['Qualified Leads', m.qualified_count ?? 0, `${m.demo_booked_count ?? 0} demos booked`],
+        ['CRM Leads', m.total_leads ?? 0, `${m.dnd_count ?? 0} DND blocked`],
+        ['KB Chunks', m.kb_count ?? 0, `${m.agents_count ?? 1} AI agents`],
+        ['Webhooks OK', m.webhook_delivered_count ?? 0, `${m.webhook_failed_count ?? 0} failed`],
+      ];
+      document.getElementById('kpiGrid').innerHTML = cards.map(([l, v, s]) =>
+        `<div class="kpi"><div class="kpi-lbl">${esc(l)}</div><div class="kpi-val">${esc(v)}</div><div class="kpi-sub">${esc(s)}</div></div>`
+      ).join('');
+      renderBarList('sentimentBars', m.sentiment_counts, '#22c55e');
+      renderBarList('dispositionBars', m.disposition_counts, '#38bdf8');
+      const dayObj = {};
+      (m.daily_volume || []).forEach(d => { dayObj[d.date] = d.calls; });
+      renderBarList('dailyBars', dayObj, '#a78bfa');
+    }
+
+    async function loadAgents() {
+      const j = await (await fetch('/api/crm/agents')).json();
+      allAgents = j.agents || [];
+      const opts = allAgents.map(a => `<option value="${esc(a.agent_id)}">${esc(a.name)}</option>`).join('');
+      document.getElementById('activeAgentSelect').innerHTML = opts;
+      document.getElementById('campAgent').innerHTML = opts;
+      document.getElementById('agentsList').innerHTML = allAgents.map(a => `
+        <div class="lead-card" style="flex-direction:column; align-items:stretch;">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+            <strong>${esc(a.name)} ${a.is_default ? '<span class="badge b-ok">Default</span>' : ''}</strong>
+            <div class="row">
+              <button type="button" class="btn btn-sm btn-ghost" onclick="editAgent('${esc(a.agent_id)}')">Edit</button>
+              ${a.agent_id !== 'riya_fuerte' ? `<button type="button" class="btn btn-sm btn-red" onclick="deleteAgent('${esc(a.agent_id)}')">Delete</button>` : ''}
+            </div>
+          </div>
+          <div class="lead-meta">ID: <span class="mono">${esc(a.agent_id)}</span> · Persona: ${esc(a.assistant_name)} · Lang: ${esc(a.language).toUpperCase()} · Grounding: ${a.strict_grounding ? 'STRICT' : 'Open'} · Transfer: ${esc(a.transfer_phone || 'Callback only')}</div>
+        </div>`).join('');
+    }
+
+    function editAgent(id) {
+      const a = allAgents.find(x => x.agent_id === id);
+      if (!a) return;
+      document.getElementById('agId').value = a.agent_id;
+      document.getElementById('agName').value = a.name;
+      document.getElementById('agAssistant').value = a.assistant_name;
+      document.getElementById('agLang').value = a.language || 'en';
+      document.getElementById('agTransfer').value = a.transfer_phone || '';
+      document.getElementById('agWebhook').value = a.webhook_url || '';
+      document.getElementById('agGreetEn').value = a.greeting_en || '';
+      document.getElementById('agPersona').value = a.persona_prompt || '';
+      document.getElementById('agStrict').checked = Boolean(a.strict_grounding);
+      document.getElementById('agRecord').checked = Boolean(a.record_calls);
+    }
+
+    async function saveAgent() {
+      const payload = {
+        agent_id: document.getElementById('agId').value.trim() || undefined,
+        name: document.getElementById('agName').value.trim() || 'AI Voice Agent',
+        assistant_name: document.getElementById('agAssistant').value.trim() || 'Riya',
+        language: document.getElementById('agLang').value,
+        transfer_phone: document.getElementById('agTransfer').value.trim(),
+        webhook_url: document.getElementById('agWebhook').value.trim(),
+        greeting_en: document.getElementById('agGreetEn').value.trim(),
+        persona_prompt: document.getElementById('agPersona').value.trim(),
+        strict_grounding: document.getElementById('agStrict').checked,
+        record_calls: document.getElementById('agRecord').checked,
+      };
+      const r = await fetch('/api/crm/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const j = await r.json();
+      if (!j.ok) return notify(j.detail || 'Could not save agent', false);
+      notify(`Saved agent ${j.agent.name}`);
+      loadAgents();
+    }
+
+    async function deleteAgent(id) {
+      await fetch(`/api/crm/agents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      notify('Agent deleted');
+      loadAgents();
     }
 
     async function loadLeads() {
-      const r = await fetch('/api/crm/leads');
-      const j = await r.json();
-      document.getElementById('leadsList').innerHTML = (j.leads || []).map(l => {
-        const metaParts = [
-          l.company ? esc(l.company) : '',
-          `<span class="mono">${esc(l.phone)}</span>`,
-          `Interest: ${esc(l.interested_in || 'General')}`,
-          `Lang: ${esc(l.language).toUpperCase()}`
-        ].filter(Boolean).join(' · ');
-        const primaryBtn = twilioConfigured
-          ? `<button class="btn btn-green" onclick="startCall('${esc(l.lead_id)}', 'twilio')">📞 Call Phone</button>`
-          : `<button class="btn btn-green" onclick="startCall('${esc(l.lead_id)}', 'crm-1click-demo')">📞 Demo Call</button>`;
-        const secondaryBtn = twilioConfigured
-          ? `<button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="startCall('${esc(l.lead_id)}', 'crm-1click-demo')">💬 Chat Only</button>`
-          : `<button class="btn btn-ghost" style="font-size:11px; padding:5px 10px;" onclick="startCall('${esc(l.lead_id)}', 'twilio')">📱 Twilio Call</button>`;
-        return `
-        <div class="lead-card">
+      const j = await (await fetch('/api/crm/leads')).json();
+      allLeads = j.leads || [];
+      document.getElementById('leadsList').innerHTML = allLeads.map(l => {
+        const meta = [esc(l.company), `<span class="mono">${esc(l.phone)}</span>`, `Interest: ${esc(l.interested_in || 'General')}`, `Lang: ${esc(l.language).toUpperCase()}`].filter(Boolean).join(' · ');
+        const scoreBadge = l.last_lead_score ? `<span class="badge b-info">Score: ${Number(l.last_lead_score)}</span>` : '';
+        const dndBadge = l.dnd ? `<span class="badge b-bad">DND BLOCKED</span>` : '';
+        return `<div class="lead-card">
           <div style="flex:1; min-width:0;">
-            <strong>${esc(l.name)}</strong> <span style="color:#60a5fa; font-size:12px;">(${esc(l.crm_source)} · ${esc(l.status)})</span>
-            <div class="lead-meta">${metaParts}</div>
+            <strong>${esc(l.name)}</strong> <span style="color:#7dd3fc; font-size:11.5px;">(${esc(l.crm_source)} · ${esc(l.status)})</span> ${scoreBadge} ${dndBadge}
+            <div class="lead-meta">${meta}</div>
             <div class="lead-sum">${esc(l.previous_summary || 'No previous conversation summary yet.')}</div>
           </div>
           <div class="lead-actions">
-            ${primaryBtn}
-            ${secondaryBtn}
+            <button type="button" class="btn btn-green" ${l.dnd ? 'disabled' : ''} onclick="startCall('${esc(l.lead_id)}', 'twilio')">📞 Call Phone</button>
+            <button type="button" class="btn btn-ghost btn-sm" ${l.dnd ? 'disabled' : ''} onclick="startCall('${esc(l.lead_id)}', 'crm-1click-demo')">💬 Chat Only</button>
           </div>
         </div>`;
       }).join('');
+      document.getElementById('campLeadChecks').innerHTML = allLeads.map(l =>
+        `<label class="pill-item"><input type="checkbox" class="camp-lead-cb" value="${esc(l.lead_id)}" style="width:auto;" /> ${esc(l.name)} (${esc(l.phone)})${l.dnd ? ' [DND]' : ''}</label>`
+      ).join('');
     }
 
     async function loadCalls() {
-      const r = await fetch('/api/crm/calls');
-      const j = await r.json();
-      const tbody = document.getElementById('callsTbody');
-      if (!j.calls || !j.calls.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="empty">No calls yet.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = j.calls.slice(0, 12).map(c => `
-        <tr>
-          <td><strong>${esc(c.name)}</strong><br><span class="mono" style="color:#94a3b8">${esc(c.lead_id)}</span></td>
-          <td>${esc(c.outcome || c.status)}</td>
-          <td>${Number(c.duration_sec) || 0}s</td>
-          <td>${esc(c.webhook_status)}</td>
-          <td style="max-width:260px; font-size:11px; color:#cbd5e1;">${esc(c.conversation_summary || '—')}</td>
-        </tr>
-      `).join('');
+      const j = await (await fetch('/api/crm/calls')).json();
+      allCalls = j.calls || [];
+      renderCallsTable();
+      document.getElementById('dashRecentCalls').innerHTML = allCalls.length
+        ? `<table class="stack"><thead><tr><th>Lead</th><th>Disposition</th><th>Sentiment</th><th>Dur</th><th>Summary</th><th></th></tr></thead><tbody>` +
+          allCalls.slice(0, 6).map(c => `<tr>
+            <th>${esc(c.name)}</th>
+            <td data-label="Disposition">${esc(c.disposition || c.outcome || c.status)}</td>
+            <td data-label="Sentiment">${esc(c.sentiment || 'neutral')}</td>
+            <td data-label="Dur">${Number(c.duration_sec) || 0}s</td>
+            <td data-label="Summary" style="max-width:300px; font-size:11.5px; color:#cbd5e1;">${esc(c.conversation_summary || '—')}</td>
+            <td data-label="Action"><button type="button" class="btn btn-sm btn-ghost" onclick="openTranscript('${esc(c.call_id)}')">View</button></td>
+          </tr>`).join('') + `</tbody></table>`
+        : '<div class="empty">No calls yet.</div>';
     }
 
-    async function loadWebhooks() {
-      const r = await fetch('/api/crm/webhooks');
-      const j = await r.json();
-      const inbox = j.mock_crm_inbox || [];
-      const el = document.getElementById('webhookList');
-      if (!inbox.length) {
-        el.className = 'empty';
-        el.textContent = 'No post-call webhooks received yet.';
-        return;
-      }
-      el.className = '';
-      el.innerHTML = inbox.slice(0, 4).map(item => `
-        <div style="background:#0d1526; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px; font-size:11px;">
-          <strong style="color:#4ade80;">POST call.completed</strong> · Lead <span class="mono">${esc(item.payload.lead_id)}</span> · Outcome: <strong>${esc(item.payload.outcome)}</strong>
-          <div style="color:#cbd5e1; margin-top:4px;">${esc(item.payload.conversation_summary)}</div>
+    function renderCallsTable() {
+      const q = (document.getElementById('callSearch')?.value || '').toLowerCase().trim();
+      const rows = allCalls.filter(c => !q || `${c.name} ${c.phone} ${c.outcome} ${c.disposition} ${c.conversation_summary}`.toLowerCase().includes(q));
+      const tb = document.getElementById('callsTbody');
+      if (!rows.length) { tb.innerHTML = '<tr><td colspan="8" class="empty">No matching calls.</td></tr>'; return; }
+      tb.innerHTML = rows.map(c => `<tr>
+        <th>${esc(c.name)}<br><span class="mono" style="color:var(--muted)">${esc(c.phone)}</span></th>
+        <td data-label="Channel">${esc(c.channel)}</td>
+        <td data-label="Disposition"><span class="badge b-info">${esc(c.disposition || c.outcome || c.status)}</span></td>
+        <td data-label="Sentiment">${esc(c.sentiment || 'neutral')}</td>
+        <td data-label="Score"><strong>${Number(c.lead_score) || 0}</strong></td>
+        <td data-label="Dur">${Number(c.duration_sec) || 0}s</td>
+        <td data-label="Webhook">${esc(c.webhook_status)}</td>
+        <td data-label="Action"><button type="button" class="btn btn-sm btn-ghost" onclick="openTranscript('${esc(c.call_id)}')">Transcript</button></td>
+      </tr>`).join('');
+    }
+
+    function openTranscript(callId) {
+      const c = allCalls.find(x => x.call_id === callId);
+      if (!c) return;
+      document.getElementById('dlgTitle').textContent = `${c.name} (${c.phone}) · ${c.disposition || c.outcome || c.status}`;
+      const actionsHtml = (c.action_items || []).length ? `<ul>${c.action_items.map(a => `<li style="margin-left:18px; font-size:12px;">${esc(a)}</li>`).join('')}</ul>` : '<span class="sub">None</span>';
+      const recHtml = c.recording_url ? `<div style="margin-top:8px;"><audio controls src="${esc(c.recording_url)}" style="width:100%;"></audio></div>` : '';
+      const msgs = (c.transcript || []).map(m => `<div class="msg ${m.role === 'assistant' ? 'assistant' : 'user'}" style="max-width:100%; margin-bottom:6px;">${esc(m.content)}<small>${esc(m.role)} · ${esc(m.language || '')} ${esc(m.backend || '')}</small></div>`).join('');
+      document.getElementById('dlgBody').innerHTML = `
+        <div class="kpi-grid" style="margin-bottom:12px;">
+          <div class="kpi"><div class="kpi-lbl">Sentiment</div><div class="kpi-val" style="font-size:16px;">${esc(c.sentiment || 'neutral')}</div></div>
+          <div class="kpi"><div class="kpi-lbl">Lead Score</div><div class="kpi-val" style="font-size:16px;">${Number(c.lead_score) || 0} / 100</div></div>
+          <div class="kpi"><div class="kpi-lbl">Duration</div><div class="kpi-val" style="font-size:16px;">${Number(c.duration_sec) || 0}s</div></div>
+          <div class="kpi"><div class="kpi-lbl">Webhook</div><div class="kpi-val" style="font-size:16px;">${esc(c.webhook_status)}</div></div>
         </div>
-      `).join('');
+        <h3>AI Post-Call Summary</h3>
+        <div class="lead-sum" style="margin-bottom:12px;">${esc(c.conversation_summary || 'No summary generated yet.')}</div>
+        <h3>Action Items</h3>
+        <div style="margin-bottom:12px;">${actionsHtml}</div>
+        ${recHtml}
+        <h3 style="margin-top:12px;">Full Transcript</h3>
+        <div>${msgs || '<div class="empty">No transcript lines.</div>'}</div>`;
+      dlg.showModal();
     }
 
+    async function loadCampaignsAndDnd() {
+      const [cj, dj] = await Promise.all([
+        fetch('/api/crm/campaigns').then(r => r.json()),
+        fetch('/api/crm/dnd').then(r => r.json()),
+      ]);
+      const camps = cj.campaigns || [];
+      document.getElementById('campaignList').className = camps.length ? '' : 'empty';
+      document.getElementById('campaignList').innerHTML = camps.length ? camps.map(c => `
+        <div class="lead-card" style="flex-direction:column; align-items:stretch;">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+            <strong>${esc(c.name)} <span class="badge b-info">${esc(c.status)}</span></strong>
+            <div class="row">
+              <button type="button" class="btn btn-sm btn-green" onclick="launchCampaign('${esc(c.campaign_id)}')">Launch Now</button>
+              <button type="button" class="btn btn-sm btn-ghost" onclick="pauseCampaign('${esc(c.campaign_id)}')">Pause</button>
+            </div>
+          </div>
+          <div class="lead-meta">Agent: ${esc(c.agent_id)} · Channel: ${esc(c.channel)} · Leads: ${(c.lead_ids || []).length} · Window: ${c.window_start_hour}:00-${c.window_end_hour}:00 IST</div>
+          ${(c.results || []).length ? `<div class="lead-meta" style="margin-top:4px;">Last run: ${c.results.map(r => `${esc(r.lead_id)}=${esc(r.status)}`).join(', ')}</div>` : ''}
+        </div>`).join('') : 'No campaigns created yet.';
+
+      const dnd = dj.dnd || [];
+      document.getElementById('dndList').className = dnd.length ? '' : 'empty';
+      document.getElementById('dndList').innerHTML = dnd.length ? dnd.map(d => `
+        <div class="lead-card">
+          <div><strong class="mono">${esc(d.phone)}</strong><div class="lead-meta">${esc(d.reason)}</div></div>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="removeDnd('${esc(d.phone)}')">Remove</button>
+        </div>`).join('') : 'DND list is empty.';
+    }
+
+    async function createCampaign() {
+      const leadIds = [...document.querySelectorAll('.camp-lead-cb:checked')].map(el => el.value);
+      const payload = {
+        name: document.getElementById('campName').value.trim() || 'Outbound Batch',
+        agent_id: document.getElementById('campAgent').value || 'riya_fuerte',
+        channel: document.getElementById('campChannel').value,
+        lead_ids: leadIds,
+        window_start_hour: Number(document.getElementById('campStart').value) || 9,
+        window_end_hour: Number(document.getElementById('campEnd').value) || 21,
+      };
+      const r = await fetch('/api/crm/campaigns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if ((await r.json()).ok) { notify('Campaign created!'); loadCampaignsAndDnd(); loadAnalytics(); }
+    }
+
+    async function launchCampaign(id) {
+      const r = await fetch(`/api/crm/campaigns/${encodeURIComponent(id)}/launch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ignore_window: false }) });
+      const j = await r.json();
+      if (!j.ok) return notify(j.detail || 'Campaign launch blocked', false);
+      notify(`Campaign launched: ${(j.results || []).length} leads processed`);
+      refreshAll();
+    }
+
+    async function pauseCampaign(id) {
+      await fetch(`/api/crm/campaigns/${encodeURIComponent(id)}/pause`, { method: 'POST' });
+      loadCampaignsAndDnd();
+    }
+
+    async function addDnd() {
+      const phone = document.getElementById('dndPhoneInput').value.trim();
+      if (!phone) return;
+      await fetch('/api/crm/dnd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone, reason: document.getElementById('dndReasonInput').value.trim() || 'manual_dnd' }) });
+      document.getElementById('dndPhoneInput').value = '';
+      notify('Number added to DND list');
+      refreshAll();
+    }
+
+    async function removeDnd(phone) {
+      await fetch(`/api/crm/dnd/${encodeURIComponent(phone)}`, { method: 'DELETE' });
+      refreshAll();
+    }
+
+    async function loadKB() {
+      const j = await (await fetch('/api/crm/kb')).json();
+      document.getElementById('kbCountLabel').textContent = j.total_chunks || 0;
+      document.getElementById('kbCustomList').innerHTML = (j.custom_docs || []).map(d => `
+        <div class="lead-card">
+          <div style="flex:1; min-width:0;"><strong>${esc(d.title)}</strong> <span class="badge b-ok">Custom</span><div class="lead-meta">${esc((d.content_en || '').slice(0, 180))}...</div></div>
+          <button type="button" class="btn btn-sm btn-red" onclick="deleteKbDoc('${esc(d.doc_id)}')">Delete</button>
+        </div>`).join('');
+      document.getElementById('kbBaseList').innerHTML = (j.base_docs || []).map(d => `
+        <div style="border-bottom:1px solid var(--border); padding:8px 0;">
+          <strong style="font-size:12.5px;">${esc(d.title)}</strong> <span class="badge">${esc(d.category)}</span>
+          <div class="lead-meta">${esc((d.content_en || '').slice(0, 160))}...</div>
+        </div>`).join('');
+    }
+
+    async function addKbDoc() {
+      const payload = {
+        title: document.getElementById('kbTitle').value.trim(),
+        keywords: document.getElementById('kbKeywords').value.trim(),
+        content_en: document.getElementById('kbEn').value.trim(),
+        content_hi: document.getElementById('kbHi').value.trim(),
+      };
+      if (!payload.title || !payload.content_en) return notify('Title and English content are required', false);
+      const j = await (await fetch('/api/crm/kb', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
+      if (!j.ok) return notify(j.detail || 'Error adding KB', false);
+      ['kbTitle', 'kbKeywords', 'kbEn', 'kbHi'].forEach(id => document.getElementById(id).value = '');
+      notify('Knowledge chunk added live!');
+      loadKB(); loadHealth();
+    }
+
+    async function indexKbUrl() {
+      const url = document.getElementById('kbUrl').value.trim();
+      if (!url) return;
+      const j = await (await fetch('/api/crm/kb/index-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) })).json();
+      if (!j.ok) return notify(j.detail || 'URL indexing failed', false);
+      document.getElementById('kbUrl').value = '';
+      notify(`Indexed URL: ${j.doc.title}`);
+      loadKB(); loadHealth();
+    }
+
+    async function deleteKbDoc(id) {
+      await fetch(`/api/crm/kb/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      loadKB(); loadHealth();
+    }
+
+    async function testRag() {
+      const query = document.getElementById('ragTestQuery').value.trim();
+      if (!query) return;
+      const j = await (await fetch('/api/rag/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, top_k: 3 }) })).json();
+      document.getElementById('ragTestOut').innerHTML = (j.hits || []).length
+        ? j.hits.map(h => `<div>• <strong>${esc(h.title)}</strong> (${h.score})</div>`).join('')
+        : '<span style="color:#fbbf24;">No KB match — strict domain guard will politely redirect caller (NO Wikipedia drift!).</span>';
+    }
+
+    async function loadWebhooksAndAppointments() {
+      const [wj, aj] = await Promise.all([
+        fetch('/api/crm/webhooks').then(r => r.json()),
+        fetch('/api/crm/appointments').then(r => r.json()),
+      ]);
+      const apts = aj.appointments || [];
+      document.getElementById('appointmentsList').className = apts.length ? '' : 'empty';
+      document.getElementById('appointmentsList').innerHTML = apts.length ? apts.map(a => `
+        <div class="lead-card"><div><strong>${esc(a.name)}</strong> (${esc(a.phone)}) · Slot: <span class="badge b-ok">${esc(a.requested_slot)}</span><div class="lead-meta">${esc(a.topic)} · ${esc(a.notes)}</div></div></div>`
+      ).join('') : 'No appointments booked yet.';
+
+      const logs = wj.webhooks || [];
+      document.getElementById('webhookLogsList').className = logs.length ? '' : 'empty';
+      document.getElementById('webhookLogsList').innerHTML = logs.length ? logs.slice(0, 12).map(w => `
+        <div class="lead-card">
+          <div style="flex:1; min-width:0;"><strong>${esc(w.call_id)}</strong> <span class="badge ${w.http_status >= 200 && w.http_status < 300 ? 'b-ok' : 'b-bad'}">HTTP ${w.http_status}</span><div class="lead-meta mono">${esc(w.target_url)}</div></div>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="retryWebhook('${esc(w.id)}')">Retry</button>
+        </div>`).join('') : 'No webhooks delivered yet.';
+
+      const inbox = wj.mock_crm_inbox || [];
+      document.getElementById('webhookInbox').className = inbox.length ? '' : 'empty';
+      document.getElementById('webhookInbox').innerHTML = inbox.length ? inbox.slice(0, 5).map(i => `
+        <div style="background:#080f1d; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px; font-size:11.5px;">
+          <strong style="color:#4ade80;">POST call.completed</strong> · ${esc(i.payload.lead_id)} · Score ${Number(i.payload.lead_score) || 0} · ${esc(i.payload.disposition || i.payload.outcome)}
+          <div style="color:#cbd5e1; margin-top:4px;">${esc(i.payload.conversation_summary)}</div>
+        </div>`).join('') : 'No webhooks received yet.';
+    }
+
+    async function retryWebhook(id) {
+      const j = await (await fetch(`/api/crm/webhooks/${encodeURIComponent(id)}/retry`, { method: 'POST' })).json();
+      notify(j.webhook?.delivered ? 'Webhook re-delivered!' : 'Webhook retry failed', Boolean(j.webhook?.delivered));
+      loadWebhooksAndAppointments();
+    }
+
+    // Call Simulator & Twilio Live Poll
     function appendMsg(role, text, meta = '') {
       const box = document.getElementById('chatBox');
       if (box.querySelector('.empty')) box.innerHTML = '';
@@ -295,69 +901,52 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function stopLivePoll() {
-      if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
-    }
+    function stopLivePoll() { if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; } }
 
-    function renderTranscript(transcript) {
+    function renderTranscript(tr) {
       const box = document.getElementById('chatBox');
       box.innerHTML = '';
-      (transcript || []).forEach(m => {
-        const who = m.role === 'assistant' ? `Riya · ${(m.language || 'en').toUpperCase()}` : 'Customer (Phone)';
-        appendMsg(m.role === 'assistant' ? 'assistant' : 'user', m.content, who);
-      });
+      (tr || []).forEach(m => appendMsg(m.role === 'assistant' ? 'assistant' : 'user', m.content, m.role === 'assistant' ? `Riya · ${(m.language || 'en').toUpperCase()}` : 'Customer'));
     }
 
     async function startCall(leadId, channel = 'crm-1click-demo') {
-      showBanner('');
-      stopLivePoll();
+      showBanner(''); stopLivePoll();
+      const agent_id = document.getElementById('activeAgentSelect')?.value || 'riya_fuerte';
       const r = await fetch('/api/crm/call-lead', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lead_id: leadId, channel })
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id, agent_id, channel })
       });
       const j = await r.json();
-      if (!j.ok) {
-        const hint = String(j.detail || '').toLowerCase().includes('unverified')
-          ? ' (Twilio Free Trial sirf verified mobile number par call karta hai!)'
-          : '';
-        return showBanner((j.detail || 'Call failed') + hint);
-      }
+      if (!j.ok) return showBanner(j.detail || 'Call failed');
 
-      activeCallId = j.call_id;
-      activeCallLang = j.language || 'en';
+      activeCallId = j.call_id; activeCallLang = j.language || 'en';
       document.getElementById('chatBox').innerHTML = '';
       document.getElementById('endBtn').style.display = 'inline-flex';
-
       if (channel === 'twilio') {
-        document.getElementById('activeTitle').textContent = `📱 Real Phone Call: ${j.name} (${j.lead_id})`;
-        document.getElementById('activeMeta').textContent = `Calling ${j.phone} from Twilio ${j.twilio?.from || ''} · Live transcript updates automatically!`;
+        document.getElementById('activeTitle').textContent = `📱 Live Phone Call: ${j.name}`;
+        document.getElementById('activeMeta').textContent = `Dialing ${j.phone} from ${j.twilio?.from || ''} · Auto-refreshing live transcript`;
         ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
-        appendMsg('assistant', `Dialing ${j.phone} via Twilio (${j.twilio?.from || ''})... Pick up your phone!`, `Twilio Status: ${j.twilio?.status || 'queued'}`);
-        document.getElementById('turnStatus').textContent = `Real call ${j.call_id} ringing — speak on your mobile phone!`;
+        appendMsg('assistant', `Dialing ${j.phone} from ${j.twilio?.from || ''}... Pick up your phone!`, `Twilio: ${j.twilio?.status || 'queued'}`);
         livePollTimer = setInterval(async () => {
           try {
-            const sr = await fetch(`/api/crm/calls/${activeCallId}`);
-            const sj = await sr.json();
+            const sj = await (await fetch(`/api/crm/calls/${activeCallId}`)).json();
             if (!sj.ok || !sj.call) return;
             renderTranscript(sj.call.transcript);
             if (sj.call.status === 'completed') {
               stopLivePoll();
-              appendMsg('assistant', `Call completed (${sj.call.duration_sec}s) · Outcome: ${sj.call.outcome} · Summary: ${sj.call.conversation_summary}`, `Webhook: ${sj.call.webhook_status}`);
+              appendMsg('assistant', `Call ended (${sj.call.duration_sec}s) · ${sj.call.disposition || sj.call.outcome} · Score ${sj.call.lead_score || 0}`, sj.call.conversation_summary);
               document.getElementById('endBtn').style.display = 'none';
-              document.getElementById('turnStatus').textContent = 'Real phone call ended & summary synced to CRM!';
               activeCallId = null;
               refreshAll();
             }
           } catch {}
         }, 2500);
       } else {
-        document.getElementById('activeTitle').textContent = `💬 Chat Simulator: ${j.name} (${j.lead_id})`;
-        document.getElementById('activeMeta').textContent = `Browser test only (no phone dialed) · Previous summary injected: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
+        document.getElementById('activeTitle').textContent = `💬 Chat Simulator: ${j.name}`;
+        document.getElementById('activeMeta').textContent = `Browser mic/text test · Context summary loaded: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
         ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = false);
         appendMsg('assistant', j.opening_greeting, `Riya · ${j.language.toUpperCase()} · Opening`);
         speakText(j.opening_greeting, j.language);
-        document.getElementById('turnStatus').textContent = `Browser simulator ${j.call_id} active — speak using 🎤 or type a reply.`;
       }
       loadCalls();
     }
@@ -371,92 +960,84 @@
       input.value = '';
       appendMsg('user', text, 'Customer');
       document.getElementById('turnStatus').textContent = 'Riya is replying...';
-
-      const r = await fetch(`/api/crm/call-lead/${activeCallId}/turn`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
-      });
-      const j = await r.json();
-      if (!j.ok) {
-        document.getElementById('turnStatus').textContent = '';
-        return showBanner(j.detail || 'Turn error');
-      }
-
+      const j = await (await fetch(`/api/crm/call-lead/${activeCallId}/turn`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text })
+      })).json();
+      if (!j.ok) { document.getElementById('turnStatus').textContent = ''; return showBanner(j.detail || 'Turn error'); }
       activeCallLang = j.language || activeCallLang;
-      appendMsg('assistant', j.reply, `Riya · ${j.language.toUpperCase()} · ${j.backend} · KB: ${(j.rag_sources || []).join(', ') || 'none'}`);
-      document.getElementById('turnStatus').textContent = `Riya speaking (${j.language.toUpperCase()})...`;
+      const toolTag = j.tool_action?.name ? ` · Tool: ${j.tool_action.name}` : '';
+      appendMsg('assistant', j.reply, `Riya · ${j.language.toUpperCase()} · ${j.backend}${toolTag}`);
+      document.getElementById('turnStatus').textContent = '';
       speakText(j.reply, j.language);
     }
 
     function startMic() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return showBanner('Browser SpeechRecognition not supported — please type your message.');
+      if (!SR) return showBanner('SpeechRecognition unavailable — type message instead.');
       const rec = new SR();
       rec.lang = activeCallLang === 'hi' ? 'hi-IN' : 'en-IN';
       rec.interimResults = false;
-      document.getElementById('turnStatus').textContent = 'Listening... speak now!';
-      rec.onresult = e => {
-        document.getElementById('turnInput').value = e.results[0][0].transcript;
-        sendTurn();
-      };
-      rec.onerror = e => {
-        document.getElementById('turnStatus').textContent = 'Mic error: ' + e.error;
-      };
-      rec.onend = () => {
-        if (activeCallId) document.getElementById('turnStatus').textContent = `Session ${activeCallId} active.`;
-      };
+      document.getElementById('turnStatus').textContent = 'Listening...';
+      rec.onresult = e => { document.getElementById('turnInput').value = e.results[0][0].transcript; sendTurn(); };
+      rec.onerror = e => { document.getElementById('turnStatus').textContent = 'Mic error: ' + e.error; };
       rec.start();
     }
 
     async function endActiveCall() {
       stopLivePoll();
       if (!activeCallId) return;
-      const r = await fetch(`/api/crm/call-lead/${activeCallId}/end`, { method: 'POST' });
-      const j = await r.json();
-      if (j.ok) {
-        appendMsg('assistant', `Call ended. Summary synced to CRM (${j.call.outcome}): ${j.call.conversation_summary}`, `Webhook: ${j.call.webhook_status}`);
-      }
+      const j = await (await fetch(`/api/crm/call-lead/${activeCallId}/end`, { method: 'POST' })).json();
+      if (j.ok) appendMsg('assistant', `Summary (${j.call.disposition || j.call.outcome} · Score ${j.call.lead_score || 0}): ${j.call.conversation_summary}`, `Webhook: ${j.call.webhook_status}`);
       activeCallId = null;
       document.getElementById('endBtn').style.display = 'none';
       ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = true);
-      document.getElementById('turnStatus').textContent = 'Call ended & summary synced via signed webhook.';
       refreshAll();
     }
 
-    function toggleAddLead() {
-      const box = document.getElementById('addLeadBox');
-      box.style.display = box.style.display === 'none' ? 'block' : 'none';
-    }
-
     async function saveNewLead() {
-      showBanner('');
       const name = document.getElementById('newLeadName').value.trim();
       const phone = document.getElementById('newLeadPhone').value.trim();
-      if (!name || !phone) return showBanner('Please enter both Name and Phone (+91...) to add a lead.');
-      const payload = {
-        name,
-        phone,
-        company: document.getElementById('newLeadCompany').value.trim(),
-        interested_in: document.getElementById('newLeadInterest').value.trim(),
-        previous_summary: document.getElementById('newLeadSummary').value.trim(),
-        crm_source: 'CRM Demo'
-      };
-      const r = await fetch('/api/crm/leads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const j = await r.json();
-      if (!j.ok) return showBanner(j.detail || 'Could not save lead.');
+      if (!name || !phone) return notify('Name and Phone are required', false);
+      const j = await (await fetch('/api/crm/leads', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name, phone,
+          company: document.getElementById('newLeadCompany').value.trim(),
+          interested_in: document.getElementById('newLeadInterest').value.trim(),
+          previous_summary: document.getElementById('newLeadSummary').value.trim(),
+          crm_source: 'CRM Demo'
+        })
+      })).json();
+      if (!j.ok) return notify(j.detail || 'Error saving lead', false);
       ['newLeadName', 'newLeadPhone', 'newLeadCompany', 'newLeadInterest', 'newLeadSummary'].forEach(id => document.getElementById(id).value = '');
       document.getElementById('addLeadBox').style.display = 'none';
-      loadLeads();
+      notify(`Lead ${j.lead.name} saved!`);
+      loadLeads(); loadAnalytics();
+    }
+
+    async function runBulkImport() {
+      const raw = document.getElementById('bulkInput').value.trim();
+      if (!raw) return;
+      let leads = [];
+      if (raw.startsWith('[')) {
+        try { leads = JSON.parse(raw); } catch { return notify('Invalid JSON array', false); }
+      } else {
+        leads = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+          const [name, phone, company, interested_in] = line.split(',').map(s => (s || '').trim());
+          return { name, phone, company: company || '', interested_in: interested_in || '', crm_source: 'Bulk Import' };
+        }).filter(l => l.name && l.phone);
+      }
+      const j = await (await fetch('/api/crm/leads/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leads }) })).json();
+      if (!j.ok) return notify(j.detail || 'Import failed', false);
+      document.getElementById('bulkInput').value = '';
+      document.getElementById('bulkImportBox').style.display = 'none';
+      notify(`Imported ${j.imported_count} leads!`);
+      loadLeads(); loadAnalytics();
     }
 
     async function refreshAll() {
       await loadHealth();
-      await Promise.all([loadLeads(), loadCalls(), loadWebhooks()]);
+      await Promise.all([loadAnalytics(), loadAgents(), loadLeads(), loadCalls(), loadCampaignsAndDnd(), loadKB(), loadWebhooksAndAppointments()]);
     }
     refreshAll();
   </script>

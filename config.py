@@ -60,9 +60,18 @@ AUDIOSOCKET_PORT = int(os.getenv("AUDIOSOCKET_PORT", "9092"))
 # Twilio Telephony (temporary approved carrier — zero Gemini/Groq/OpenAI!)
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
-TWILIO_PHONE_NUMBER = os.getenv("TWILIO_PHONE_NUMBER", "")
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")  # e.g. https://xxxx.ngrok-free.app
+TWILIO_PHONE_NUMBER = os.getenv("TWILIO_PHONE_NUMBER", "")  # Single E.164 or comma-separated Trial pool fallback
+TWILIO_FROM_MAP = os.getenv("TWILIO_FROM_MAP", "").strip()  # Optional JSON {"+9188...":"+1737..."}
+TRANSFER_PHONE_NUMBER = os.getenv("TRANSFER_PHONE_NUMBER", "").strip()  # Optional human transfer <Dial> target
+RECORD_CALLS = os.getenv("RECORD_CALLS", "false").lower() == "true"
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")  # e.g. https://xxxx.onrender.com
 TWILIO_MODE = os.getenv("TWILIO_MODE", "gather").lower()  # gather (Trial-safe) | stream (Paid Twilio)
+
+# Ravan.ai-style guardrails & campaign window (IST)
+STRICT_KB_GROUNDING = os.getenv("STRICT_KB_GROUNDING", "true").lower() == "true"
+MIN_STT_CONFIDENCE = float(os.getenv("MIN_STT_CONFIDENCE", "0.42"))
+CAMPAIGN_WINDOW_START_HOUR = int(os.getenv("CAMPAIGN_WINDOW_START_HOUR", "9"))
+CAMPAIGN_WINDOW_END_HOUR = int(os.getenv("CAMPAIGN_WINDOW_END_HOUR", "21"))
 
 # Storage & CRM Webhook security
 DB_PATH = Path(os.getenv("DB_PATH", str(DATA_DIR / "agent.db")))

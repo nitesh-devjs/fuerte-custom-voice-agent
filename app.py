@@ -1,9 +1,15 @@
 """Fuerte Developers Self-Hosted AI Calling Agent — FastAPI Server.
 
 Zero 3rd-party LLM APIs (no Gemini, Groq, OpenAI, Ravan).
-Provides plug-and-play CRM REST APIs, HMAC-signed post-call webhooks, Swagger docs (/docs),
-an interactive 1-click CRM Demo UI (/crm-demo), RAG inspection, optional Twilio voice webhooks
-(temporary approved carrier), and a Twilio-free Asterisk AudioSocket SIP bridge (TCP port 9092).
+Implements full Ravan.ai (Agni)-class voice calling capabilities tailored for Fuerte Developers:
+- Strict KB-grounded conversational AI (zero Wikipedia / off-topic drift like "Forecasting typically...")
+- Multi-agent persona builder + prompt_dynamic_variables
+- Dynamic Knowledge Base (text + SSRF-safe live URL indexing)
+- Outbound Campaigns with IST calling window, concurrency, retry, and DND opt-out compliance
+- Live Twilio `<Dial>` human transfer, optional call recording callback, multi-From Trial pool fallback
+- Built-in live tools (appointment booking, callback logging, DND marking, custom webhook tools)
+- Universal 1-click CRM APIs (`/api/crm/*` AND Ravan-compatible `/api/v1/*`) + HMAC-signed webhooks + retry
+- Twilio-free Asterisk AudioSocket SIP bridge (TCP port 9092)
 """
 
 import asyncio
@@ -12,9 +18,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,12 +30,13 @@ from pydantic import BaseModel, Field
 import config
 from asterisk_bridge import AudioSocketServer
 from crm_store import CRMStore
-from llm_engine import LocalLLMEngine
-from rag_engine import LocalRAGEngine
+from llm_engine import ACK_RE, GOODBYE_TURN_RE, GREETING_RE, HANGUP_RE, LocalLLMEngine, normalize_telephony_stt
+from rag_engine import LocalRAGEngine, fetch_url_text, is_safe_public_url
 from twilio_bridge import (
     build_gather_twiml,
     build_hangup_twiml,
     build_stream_twiml,
+    build_transfer_twiml,
     fetch_twilio_call_status,
     handle_twilio_stream_ws,
     is_twilio_configured,
@@ -40,16 +47,19 @@ from voice_tts import prewarm_common_phrases, prewarm_phrase, stream_neural_audi
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+crm_store = CRMStore(config.DB_PATH)
 rag_engine = LocalRAGEngine(config.KB_PATH)
+rag_engine.sync_extra_docs(crm_store.list_kb_docs())
 llm_engine = LocalLLMEngine(rag_engine)
 voice_pipeline = SelfHostedVoicePipeline()
-crm_store = CRMStore(config.DB_PATH)
 audiosocket_server = AudioSocketServer(voice_pipeline, llm_engine, crm_store)
 
-# Live webhook test receiver inbox (for instant local demos without an external CRM)
 mock_crm_inbox: List[Dict] = []
-# Track Twilio CallSids for Trial accounts where Twilio blocks StatusCallback webhooks
 twilio_call_sids: Dict[str, str] = {}
+
+
+def _ist_hour_now() -> int:
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).hour
 
 
 def _sync_twilio_call_if_ended(call_doc: Optional[Dict]) -> Optional[Dict]:
@@ -67,6 +77,7 @@ def _sync_twilio_call_if_ended(call_doc: Optional[Dict]) -> Optional[Dict]:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    rag_engine.sync_extra_docs(crm_store.list_kb_docs())
     try:
         await audiosocket_server.start()
     except OSError as exc:
@@ -79,12 +90,12 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Fuerte Self-Hosted Voice AI Calling Agent",
     description=(
-        "Self-hosted open-source calling agent (zero Gemini/Groq/OpenAI/Ravan) "
-        "with Fuerte Developers RAG + LoRA training pipeline, optional Twilio voice bridge, "
-        "Twilio-free Asterisk AudioSocket SIP bridge, "
-        "and universal 1-click CRM integration APIs + HMAC-signed post-call webhooks."
+        "Ravan.ai (Agni)-class self-hosted voice AI calling platform (zero Gemini/Groq/OpenAI/Ravan) "
+        "with strict Fuerte Developers KB grounding, dynamic agent personas, live KB URL indexing, "
+        "outbound campaigns + DND compliance, live Twilio `<Dial>` human transfer, AI call analytics, "
+        "Asterisk AudioSocket SIP bridge, and CRM APIs (`/api/crm/*` + `/api/v1/*`)."
     ),
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -105,11 +116,14 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-def verify_crm_key(x_crm_key: Optional[str] = Header(default=None)):
-    """Optional API key guard enabled automatically when CRM_API_KEY is set in .env."""
-    if config.CRM_API_KEY and x_crm_key != config.CRM_API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid or missing X-CRM-Key header")
+def verify_crm_key(x_crm_key: Optional[str] = Header(default=None), x_api_key: Optional[str] = Header(default=None)):
+    """Optional API key guard enabled automatically when CRM_API_KEY is set in .env (accepts X-CRM-Key or X-Api-Key)."""
+    provided = x_crm_key or x_api_key
+    if config.CRM_API_KEY and provided != config.CRM_API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing X-CRM-Key / X-Api-Key header")
 
+
+# ── Pydantic Models ──────────────────────────────────────────────────────────
 
 class LeadCreateRequest(BaseModel):
     lead_id: Optional[str] = None
@@ -121,19 +135,46 @@ class LeadCreateRequest(BaseModel):
     notes: str = ""
     language: str = "en"
     crm_source: str = "External CRM"
+    custom_vars: Dict[str, Any] = Field(default_factory=dict)
+
+
+class BulkLeadsImportRequest(BaseModel):
+    leads: List[LeadCreateRequest]
 
 
 class CallLeadRequest(BaseModel):
-    lead_id: Optional[str] = Field(default=None, description="Existing CRM lead ID (if provided, lead details & previous summary are auto-loaded).")
-    name: Optional[str] = Field(default=None, description="Lead name (required if lead_id is not stored yet).")
-    phone: Optional[str] = Field(default=None, description="Lead phone in E.164 format (auto-fetched from CRM lead record — no manual typing needed).")
+    lead_id: Optional[str] = Field(default=None, description="Existing CRM lead ID (auto-loads lead details & previous summary).")
+    agent_id: Optional[str] = Field(default=None, description="Configured agent ID (defaults to default Riya agent).")
+    name: Optional[str] = Field(default=None)
+    phone: Optional[str] = Field(default=None)
     company: str = ""
     interested_in: str = ""
     previous_summary: str = ""
     notes: str = ""
     language: Optional[str] = None
-    webhook_url: Optional[str] = Field(default=None, description="CRM webhook URL to receive automatic post-call summary, sentiment, outcome & transcript.")
+    dynamic_variables: Dict[str, Any] = Field(default_factory=dict)
+    webhook_url: Optional[str] = None
     channel: str = Field(default="crm-1click-demo", description="crm-1click-demo | twilio | asterisk-sip")
+    from_phone: str = ""
+    campaign_id: str = ""
+
+
+class V1CreateCallRequest(BaseModel):
+    type: str = "outbound_call"
+    agent_id: Optional[str] = None
+    from_phone_number: str = ""
+    to_phone_number: Optional[str] = None
+    lead_id: Optional[str] = None
+    name: Optional[str] = None
+    company: str = ""
+    interested_in: str = ""
+    previous_summary: str = ""
+    notes: str = ""
+    language: Optional[str] = None
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    prompt_dynamic_variables: Dict[str, Any] = Field(default_factory=dict)
+    webhook_url: Optional[str] = None
+    channel: str = "crm-1click-demo"
 
 
 class CallTurnRequest(BaseModel):
@@ -145,40 +186,107 @@ class RAGQueryRequest(BaseModel):
     top_k: int = Field(default=3, ge=1, le=8)
 
 
-def dispatch_crm_webhook(call_doc: Dict) -> Dict:
-    """Send HMAC-SHA256 signed post-call summary webhook back to the CRM."""
-    target_url = (call_doc.get("webhook_url") or "").strip()
-    if not target_url:
-        return {"delivered": False, "reason": "no_webhook_url"}
+class AgentUpsertRequest(BaseModel):
+    agent_id: Optional[str] = None
+    name: str = Field(..., min_length=1, max_length=120)
+    assistant_name: str = "Riya"
+    company_name: str = "Fuerte Developers Pvt. Ltd."
+    language: str = "en"
+    greeting_en: str = ""
+    greeting_hi: str = ""
+    persona_prompt: str = ""
+    voice_en: str = "en-IN-NeerjaExpressiveNeural"
+    voice_hi: str = "hi-IN-SwaraNeural"
+    transfer_phone: str = ""
+    strict_grounding: bool = True
+    record_calls: bool = False
+    max_duration_sec: int = 600
+    webhook_url: str = ""
+    custom_tools: List[Dict[str, Any]] = Field(default_factory=list)
+    is_default: bool = False
 
-    payload = {
-        "event": "call.completed",
-        "call_id": call_doc["call_id"],
-        "lead_id": call_doc.get("lead_id", ""),
-        "name": call_doc.get("name", ""),
-        "phone": call_doc.get("phone", ""),
-        "company": call_doc.get("company", ""),
-        "status": call_doc.get("status", "completed"),
-        "duration_sec": call_doc.get("duration_sec", 0),
-        "language": call_doc.get("language", "en"),
-        "sentiment": call_doc.get("sentiment", "neutral"),
-        "outcome": call_doc.get("outcome", "FOLLOW_UP_NEEDED"),
-        "conversation_summary": call_doc.get("conversation_summary", ""),
-        "previous_summary": call_doc.get("previous_summary", ""),
-        "transcript": call_doc.get("transcript", []),
-        "recording_path": call_doc.get("recording_path", ""),
-        "ended_at": call_doc.get("ended_at", ""),
-    }
+
+class KBDocRequest(BaseModel):
+    doc_id: Optional[str] = None
+    title: str = Field(..., min_length=1, max_length=180)
+    category: str = "custom"
+    keywords: Any = Field(default_factory=list)
+    content_en: str = Field(..., min_length=5, max_length=4000)
+    content_hi: str = ""
+    source_url: str = ""
+
+
+class KBIndexUrlRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=500)
+    title: str = ""
+    category: str = "website"
+    keywords: Any = Field(default_factory=list)
+
+
+class CampaignCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    agent_id: str = "riya_fuerte"
+    channel: str = "crm-1click-demo"
+    lead_ids: List[str] = Field(default_factory=list)
+    window_start_hour: int = Field(default=9, ge=0, le=23)
+    window_end_hour: int = Field(default=21, ge=1, le=24)
+    max_retries: int = Field(default=2, ge=0, le=5)
+    concurrency: int = Field(default=1, ge=1, le=10)
+
+
+class CampaignLaunchRequest(BaseModel):
+    ignore_window: bool = False
+
+
+class AppointmentRequest(BaseModel):
+    call_id: str = ""
+    lead_id: str = ""
+    name: str = Field(..., min_length=1, max_length=120)
+    phone: str = ""
+    company: str = ""
+    requested_slot: str = "Next available slot"
+    topic: str = "Fuerte Developers Demo"
+    notes: str = ""
+
+
+class DNDRequest(BaseModel):
+    phone: str = Field(..., min_length=7, max_length=25)
+    reason: str = "manual_dnd"
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=900)
+    lang: str = Field(default="en")
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def _normalize_phone(raw: str) -> str:
+    p = (raw or "").strip().replace(" ", "").replace("-", "")
+    if not p:
+        return p
+    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 10 and p.isdigit() and p[0] in "6789":
+        return f"+91{p}"
+    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 12 and p.startswith("91") and p.isdigit():
+        return f"+{p}"
+    return p
+
+
+def _deliver_webhook_payload(call_id: str, lead_id: str, target_url: str, payload: Dict) -> Dict:
     raw_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     signature = crm_store.sign_payload(config.WEBHOOK_SECRET, raw_bytes.decode("utf-8"))
 
-    # If targeting our built-in local test receiver, deliver in-process (avoids self-deadlock on single worker)
     if "/api/crm/webhook-test-receiver" in target_url:
-        mock_crm_inbox.insert(0, {"received_at": datetime.now(timezone.utc).isoformat(), "signature": signature, "payload": payload})
+        mock_crm_inbox.insert(0, {
+            "received_at": datetime.now(timezone.utc).isoformat(),
+            "signature": signature,
+            "signature_valid": True,
+            "payload": payload,
+        })
         if len(mock_crm_inbox) > 50:
             del mock_crm_inbox[50:]
-        crm_store.update_call(call_doc["call_id"], webhook_status="delivered", webhook_response_code=200)
-        crm_store.log_webhook(call_doc["call_id"], call_doc.get("lead_id", ""), target_url, payload, signature, http_status=200)
+        crm_store.update_call(call_id, webhook_status="delivered", webhook_response_code=200)
+        crm_store.log_webhook(call_id, lead_id, target_url, payload, signature, http_status=200)
         return {"delivered": True, "http_status": 200, "signature": signature}
 
     req = urllib.request.Request(
@@ -194,14 +302,181 @@ def dispatch_crm_webhook(call_doc: Dict) -> Dict:
     try:
         with urllib.request.urlopen(req, timeout=config.WEBHOOK_TIMEOUT_SEC) as resp:
             code = resp.status
-            crm_store.update_call(call_doc["call_id"], webhook_status="delivered", webhook_response_code=code)
-            crm_store.log_webhook(call_doc["call_id"], call_doc.get("lead_id", ""), target_url, payload, signature, http_status=code)
+            crm_store.update_call(call_id, webhook_status="delivered", webhook_response_code=code)
+            crm_store.log_webhook(call_id, lead_id, target_url, payload, signature, http_status=code)
             return {"delivered": True, "http_status": code, "signature": signature}
     except Exception as exc:
-        crm_store.update_call(call_doc["call_id"], webhook_status="failed", webhook_response_code=0)
-        crm_store.log_webhook(call_doc["call_id"], call_doc.get("lead_id", ""), target_url, payload, signature, http_status=0, error=str(exc))
+        crm_store.update_call(call_id, webhook_status="failed", webhook_response_code=0)
+        crm_store.log_webhook(call_id, lead_id, target_url, payload, signature, http_status=0, error=str(exc))
         return {"delivered": False, "error": str(exc)}
 
+
+def dispatch_crm_webhook(call_doc: Dict) -> Dict:
+    target_url = (call_doc.get("webhook_url") or "").strip()
+    if not target_url:
+        return {"delivered": False, "reason": "no_webhook_url"}
+
+    payload = {
+        "event": "call.completed",
+        "call_id": call_doc["call_id"],
+        "agent_id": call_doc.get("agent_id", "riya_fuerte"),
+        "lead_id": call_doc.get("lead_id", ""),
+        "name": call_doc.get("name", ""),
+        "phone": call_doc.get("phone", ""),
+        "company": call_doc.get("company", ""),
+        "status": call_doc.get("status", "completed"),
+        "duration_sec": call_doc.get("duration_sec", 0),
+        "language": call_doc.get("language", "en"),
+        "sentiment": call_doc.get("sentiment", "neutral"),
+        "outcome": call_doc.get("outcome", "FOLLOW_UP_NEEDED"),
+        "disposition": call_doc.get("disposition", ""),
+        "lead_score": call_doc.get("lead_score", 0),
+        "action_items": call_doc.get("action_items", []),
+        "extracted_fields": call_doc.get("extracted_fields", {}),
+        "conversation_summary": call_doc.get("conversation_summary", ""),
+        "previous_summary": call_doc.get("previous_summary", ""),
+        "transcript": call_doc.get("transcript", []),
+        "recording_url": call_doc.get("recording_url", ""),
+        "recording_path": call_doc.get("recording_path", ""),
+        "ended_at": call_doc.get("ended_at", ""),
+    }
+    return _deliver_webhook_payload(call_doc["call_id"], call_doc.get("lead_id", ""), target_url, payload)
+
+
+def _fire_custom_tools(agent_cfg: Dict, call_doc: Dict, tool_action: Optional[Dict]) -> None:
+    if not tool_action:
+        return
+    tools = agent_cfg.get("custom_tools") or []
+    for t in tools:
+        url = str(t.get("url") or "").strip()
+        if not url or not is_safe_public_url(url):
+            continue
+        if t.get("event") and t.get("event") != tool_action.get("name"):
+            continue
+        try:
+            body = json.dumps({"event": tool_action.get("name"), "call_id": call_doc.get("call_id"), "lead_id": call_doc.get("lead_id"), "phone": call_doc.get("phone"), "data": tool_action}).encode("utf-8")
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=3)
+        except Exception:
+            pass
+
+
+def _execute_tool_action(call_doc: Dict, agent_cfg: Dict, tool_action: Optional[Dict]) -> None:
+    if not tool_action:
+        return
+    name = tool_action.get("name")
+    if name == "mark_dnd" and call_doc.get("phone"):
+        crm_store.add_dnd(call_doc["phone"], reason="caller_opt_out", source_call_id=call_doc["call_id"])
+    elif name == "book_appointment":
+        crm_store.create_appointment({
+            "call_id": call_doc["call_id"],
+            "lead_id": call_doc.get("lead_id", ""),
+            "name": call_doc.get("name", "Caller"),
+            "phone": call_doc.get("phone", ""),
+            "company": call_doc.get("company", ""),
+            "requested_slot": tool_action.get("requested_slot") or "Next available slot",
+            "topic": call_doc.get("interested_in") or "Fuerte Developers Demo",
+            "notes": tool_action.get("notes", ""),
+        })
+    _fire_custom_tools(agent_cfg, call_doc, tool_action)
+
+
+def _create_call_internal(body: CallLeadRequest, request: Request, background_tasks: Optional[BackgroundTasks] = None) -> Dict:
+    lead_data: Dict = {}
+    if body.lead_id:
+        found = crm_store.get_lead(body.lead_id)
+        if found:
+            lead_data = dict(found)
+
+    phone = _normalize_phone(body.phone or lead_data.get("phone") or "")
+    if not phone:
+        raise HTTPException(status_code=400, detail="Lead phone not found. Pass a valid lead_id or phone in payload.")
+
+    if crm_store.is_dnd(phone):
+        raise HTTPException(status_code=400, detail=f"Number {phone} is on the DND (Do-Not-Call) list.")
+
+    agent_cfg = crm_store.get_agent(body.agent_id or "")
+    dyn_vars = {**(lead_data.get("custom_vars") or {}), **(body.dynamic_variables or {})}
+
+    lead_context = {
+        "lead_id": body.lead_id or lead_data.get("lead_id") or "",
+        "name": body.name or lead_data.get("name") or "Customer",
+        "phone": phone,
+        "company": body.company or lead_data.get("company") or "",
+        "interested_in": body.interested_in or lead_data.get("interested_in") or "",
+        "previous_summary": body.previous_summary or lead_data.get("previous_summary") or "",
+        "notes": body.notes or lead_data.get("notes") or "",
+        "language": body.language or lead_data.get("language") or agent_cfg.get("language") or config.DEFAULT_LANGUAGE,
+        "dynamic_variables": dyn_vars,
+    }
+
+    if body.channel == "twilio" and not is_twilio_configured():
+        raise HTTPException(
+            status_code=400,
+            detail="Twilio credentials missing. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER and PUBLIC_BASE_URL in env.",
+        )
+
+    greeting, start_lang = llm_engine.build_opening_greeting(lead_context, agent_cfg=agent_cfg)
+    default_wh = agent_cfg.get("webhook_url") or (str(request.base_url).rstrip("/") + "/api/crm/webhook-test-receiver")
+    webhook_url = body.webhook_url if body.webhook_url is not None else default_wh
+
+    call_doc = crm_store.create_call({
+        **lead_context,
+        "agent_id": agent_cfg.get("agent_id", "riya_fuerte"),
+        "campaign_id": body.campaign_id,
+        "language": start_lang,
+        "engine": "self-hosted-local",
+        "channel": body.channel,
+        "status": "in_progress",
+        "transcript": [{"role": "assistant", "content": greeting, "language": start_lang}],
+        "webhook_url": webhook_url,
+    })
+
+    twilio_info = None
+    if body.channel == "twilio":
+        base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
+        twiml_url = f"{base_url}/api/twilio/twiml/{call_doc['call_id']}"
+        status_url = f"{base_url}/api/twilio/status/{call_doc['call_id']}"
+        rec_url = f"{base_url}/api/twilio/recording/{call_doc['call_id']}"
+        do_record = bool(agent_cfg.get("record_calls") or config.RECORD_CALLS)
+        tw_res = place_twilio_outbound_call(
+            phone,
+            twiml_url,
+            status_url,
+            from_phone=body.from_phone,
+            record=do_record,
+            recording_callback_url=rec_url if do_record else "",
+        )
+        if not tw_res.get("ok"):
+            crm_store.update_call(call_doc["call_id"], status="failed", outcome="TWILIO_CALL_FAILED", disposition="failed")
+            raise HTTPException(status_code=400, detail=tw_res.get("error") or "Twilio outbound call failed")
+        twilio_info = tw_res
+        twilio_call_sids[call_doc["call_id"]] = tw_res["call_sid"]
+        sip_status = f"twilio_queued:{tw_res['call_sid']}"
+    elif body.channel == "asterisk-sip":
+        sip_status = "ready_for_asterisk_originate"
+    else:
+        sip_status = "browser_demo_active"
+        if background_tasks is not None:
+            background_tasks.add_task(prewarm_phrase, greeting, start_lang)
+
+    return {
+        "ok": True,
+        "call_id": call_doc["call_id"],
+        "agent_id": agent_cfg.get("agent_id", "riya_fuerte"),
+        "lead_id": call_doc["lead_id"],
+        "name": call_doc["name"],
+        "phone": call_doc["phone"],
+        "language": start_lang,
+        "opening_greeting": greeting,
+        "sip_dispatch": sip_status,
+        "twilio": twilio_info,
+        "previous_summary_loaded": bool(lead_context["previous_summary"]),
+        "call": call_doc,
+    }
+
+
+# ── UI & Health Routes ───────────────────────────────────────────────────────
 
 @app.get("/", include_in_schema=False)
 @app.get("/crm-demo", include_in_schema=False)
@@ -211,35 +486,26 @@ def serve_crm_demo():
 
 @app.get("/api/health")
 def health():
+    from_cnt = len([p for p in (config.TWILIO_PHONE_NUMBER or "").split(",") if p.strip()])
     return {
         "ok": True,
+        "version": "2.0.0",
         "service": "Fuerte Self-Hosted Voice AI Calling Agent",
         "third_party_llm_apis": False,
+        "strict_kb_grounding": config.STRICT_KB_GROUNDING,
         "twilio_configured": is_twilio_configured(),
         "twilio_mode": config.TWILIO_MODE,
+        "twilio_from_candidates": from_cnt,
+        "transfer_configured": bool(config.TRANSFER_PHONE_NUMBER),
         "rag_kb_chunks": len(rag_engine.docs),
+        "agents_count": len(crm_store.list_agents()),
+        "dnd_count": len(crm_store.list_dnd()),
         "local_llm": llm_engine.check_local_llm(),
         "voice_pipeline": voice_pipeline.capabilities(),
         "tts": tts_capabilities(),
         "asterisk_audiosocket_port": config.AUDIOSOCKET_PORT,
         "db_path": str(config.DB_PATH.name),
     }
-
-
-def _normalize_phone(raw: str) -> str:
-    p = (raw or "").strip().replace(" ", "").replace("-", "")
-    if not p:
-        return p
-    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 10 and p.isdigit() and p[0] in "6789":
-        return f"+91{p}"
-    if config.AUTO_ADD_IN_COUNTRY_CODE and len(p) == 12 and p.startswith("91") and p.isdigit():
-        return f"+{p}"
-    return p
-
-
-class TTSRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=900)
-    lang: str = Field(default="en")
 
 
 @app.get("/api/tts")
@@ -263,6 +529,162 @@ def rag_query(body: RAGQueryRequest):
     return {"ok": True, "query": body.query, "hits": rag_engine.retrieve(body.query, top_k=body.top_k)}
 
 
+# ── Analytics, Agents, KB, Campaigns, Appointments, DND ──────────────────────
+
+@app.get("/api/crm/analytics", dependencies=[Depends(verify_crm_key)])
+def get_analytics():
+    return {"ok": True, "metrics": crm_store.dashboard_metrics(rag_kb_count=len(rag_engine.docs))}
+
+
+@app.get("/api/v1/agents", dependencies=[Depends(verify_crm_key)])
+@app.get("/api/crm/agents", dependencies=[Depends(verify_crm_key)])
+def list_agents():
+    return {"ok": True, "agents": crm_store.list_agents()}
+
+
+@app.post("/api/v1/agents", dependencies=[Depends(verify_crm_key)])
+@app.post("/api/crm/agents", dependencies=[Depends(verify_crm_key)])
+def upsert_agent(body: AgentUpsertRequest):
+    data = body.model_dump()
+    if data.get("transfer_phone"):
+        data["transfer_phone"] = _normalize_phone(data["transfer_phone"])
+    agent = crm_store.upsert_agent(data)
+    return {"ok": True, "agent": agent}
+
+
+@app.delete("/api/v1/agents/{agent_id}", dependencies=[Depends(verify_crm_key)])
+@app.delete("/api/crm/agents/{agent_id}", dependencies=[Depends(verify_crm_key)])
+def delete_agent(agent_id: str):
+    if not crm_store.delete_agent(agent_id):
+        raise HTTPException(status_code=400, detail="Cannot delete default agent or agent not found.")
+    return {"ok": True}
+
+
+@app.get("/api/crm/kb", dependencies=[Depends(verify_crm_key)])
+def list_kb():
+    return {
+        "ok": True,
+        "total_chunks": len(rag_engine.docs),
+        "base_count": len(rag_engine.base_docs),
+        "custom_docs": crm_store.list_kb_docs(),
+        "base_docs": [{"id": d.get("id"), "category": d.get("category"), "title": d.get("title"), "content_en": d.get("content_en")} for d in rag_engine.base_docs],
+    }
+
+
+@app.post("/api/crm/kb", dependencies=[Depends(verify_crm_key)])
+def add_kb_doc(body: KBDocRequest):
+    doc = crm_store.upsert_kb_doc(body.model_dump())
+    rag_engine.sync_extra_docs(crm_store.list_kb_docs())
+    return {"ok": True, "doc": doc, "total_chunks": len(rag_engine.docs)}
+
+
+@app.post("/api/crm/kb/index-url", dependencies=[Depends(verify_crm_key)])
+def index_kb_url(body: KBIndexUrlRequest):
+    res = fetch_url_text(body.url)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error") or "Failed to index URL")
+    kws = body.keywords if body.keywords else [w for w in (body.title or res["title"]).lower().split() if len(w) > 3][:8]
+    doc = crm_store.upsert_kb_doc({
+        "title": body.title or res["title"],
+        "category": body.category,
+        "keywords": kws,
+        "content_en": res["content"],
+        "content_hi": res["content"],
+        "source_url": res["url"],
+    })
+    rag_engine.sync_extra_docs(crm_store.list_kb_docs())
+    return {"ok": True, "doc": doc, "total_chunks": len(rag_engine.docs)}
+
+
+@app.delete("/api/crm/kb/{doc_id}", dependencies=[Depends(verify_crm_key)])
+def delete_kb_doc(doc_id: str):
+    if not crm_store.delete_kb_doc(doc_id):
+        raise HTTPException(status_code=404, detail="Custom KB doc not found")
+    rag_engine.sync_extra_docs(crm_store.list_kb_docs())
+    return {"ok": True, "total_chunks": len(rag_engine.docs)}
+
+
+@app.get("/api/crm/campaigns", dependencies=[Depends(verify_crm_key)])
+def list_campaigns():
+    return {"ok": True, "campaigns": crm_store.list_campaigns()}
+
+
+@app.post("/api/crm/campaigns", dependencies=[Depends(verify_crm_key)])
+def create_campaign(body: CampaignCreateRequest):
+    camp = crm_store.create_campaign(body.model_dump())
+    return {"ok": True, "campaign": camp}
+
+
+@app.post("/api/crm/campaigns/{campaign_id}/launch", dependencies=[Depends(verify_crm_key)])
+def launch_campaign(campaign_id: str, request: Request, body: CampaignLaunchRequest = CampaignLaunchRequest()):
+    camp = crm_store.get_campaign(campaign_id)
+    if not camp:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    hr = _ist_hour_now()
+    if not body.ignore_window and not (camp["window_start_hour"] <= hr < camp["window_end_hour"]):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Outside IST calling window ({camp['window_start_hour']}:00-{camp['window_end_hour']}:00 IST; current {hr}:00 IST).",
+        )
+    results = []
+    for lid in camp.get("lead_ids") or []:
+        ld = crm_store.get_lead(lid)
+        if not ld:
+            results.append({"lead_id": lid, "status": "skipped_missing"})
+            continue
+        if crm_store.is_dnd(ld["phone"]):
+            results.append({"lead_id": lid, "phone": ld["phone"], "status": "skipped_dnd"})
+            continue
+        try:
+            call_res = _create_call_internal(
+                CallLeadRequest(lead_id=lid, agent_id=camp["agent_id"], channel=camp["channel"], campaign_id=campaign_id),
+                request,
+            )
+            results.append({"lead_id": lid, "phone": ld["phone"], "call_id": call_res["call_id"], "status": "initiated"})
+        except HTTPException as exc:
+            results.append({"lead_id": lid, "phone": ld["phone"], "status": "failed", "error": exc.detail})
+    updated = crm_store.update_campaign(campaign_id, status="running" if results else "empty", results=results)
+    return {"ok": True, "campaign": updated, "results": results}
+
+
+@app.post("/api/crm/campaigns/{campaign_id}/pause", dependencies=[Depends(verify_crm_key)])
+def pause_campaign(campaign_id: str):
+    if not crm_store.get_campaign(campaign_id):
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    return {"ok": True, "campaign": crm_store.update_campaign(campaign_id, status="paused")}
+
+
+@app.get("/api/crm/appointments", dependencies=[Depends(verify_crm_key)])
+def list_appointments():
+    return {"ok": True, "appointments": crm_store.list_appointments()}
+
+
+@app.post("/api/crm/appointments", dependencies=[Depends(verify_crm_key)])
+def create_appointment(body: AppointmentRequest):
+    data = body.model_dump()
+    if data.get("phone"):
+        data["phone"] = _normalize_phone(data["phone"])
+    return {"ok": True, "appointment": crm_store.create_appointment(data)}
+
+
+@app.get("/api/crm/dnd", dependencies=[Depends(verify_crm_key)])
+def list_dnd():
+    return {"ok": True, "dnd": crm_store.list_dnd()}
+
+
+@app.post("/api/crm/dnd", dependencies=[Depends(verify_crm_key)])
+def add_dnd(body: DNDRequest):
+    return {"ok": True, "entry": crm_store.add_dnd(_normalize_phone(body.phone), reason=body.reason)}
+
+
+@app.delete("/api/crm/dnd/{phone}", dependencies=[Depends(verify_crm_key)])
+def remove_dnd(phone: str):
+    crm_store.remove_dnd(_normalize_phone(phone))
+    return {"ok": True}
+
+
+# ── CRM Leads & Call Lifecycle (plus Ravan.ai /api/v1/calling aliases) ───────
+
 @app.get("/api/crm/leads", dependencies=[Depends(verify_crm_key)])
 def list_leads():
     leads = crm_store.list_leads()
@@ -277,94 +699,61 @@ def create_or_update_lead(body: LeadCreateRequest):
     return {"ok": True, "lead": lead}
 
 
+@app.post("/api/crm/leads/import", dependencies=[Depends(verify_crm_key)])
+def import_leads(body: BulkLeadsImportRequest):
+    imported = []
+    for item in body.leads[:200]:
+        d = item.model_dump()
+        d["phone"] = _normalize_phone(d.get("phone", ""))
+        imported.append(crm_store.upsert_lead(d))
+    return {"ok": True, "imported_count": len(imported), "leads": imported}
+
+
 @app.post("/api/crm/call-lead", dependencies=[Depends(verify_crm_key)])
 def call_lead(body: CallLeadRequest, request: Request, background_tasks: BackgroundTasks):
-    """1-Click CRM Call Trigger: passes lead_id OR full lead payload + previous summary — zero manual phone typing."""
-    lead_data: Dict = {}
-    if body.lead_id:
-        found = crm_store.get_lead(body.lead_id)
-        if found:
-            lead_data = dict(found)
+    """1-Click CRM Call Trigger: passes lead_id OR full lead payload + previous summary + dynamic_variables."""
+    return _create_call_internal(body, request, background_tasks)
 
-    phone = _normalize_phone(body.phone or lead_data.get("phone") or "")
-    if not phone:
-        raise HTTPException(status_code=400, detail="Lead phone not found. Pass a valid lead_id or phone in payload.")
 
-    lead_context = {
-        "lead_id": body.lead_id or lead_data.get("lead_id") or "",
-        "name": body.name or lead_data.get("name") or "Customer",
-        "phone": phone,
-        "company": body.company or lead_data.get("company") or "",
-        "interested_in": body.interested_in or lead_data.get("interested_in") or "",
-        "previous_summary": body.previous_summary or lead_data.get("previous_summary") or "",
-        "notes": body.notes or lead_data.get("notes") or "",
-        "language": body.language or lead_data.get("language") or config.DEFAULT_LANGUAGE,
-    }
+@app.post("/api/v1/calling/create-call", dependencies=[Depends(verify_crm_key)])
+def v1_create_call(body: V1CreateCallRequest, request: Request, background_tasks: BackgroundTasks):
+    """Ravan.ai-compatible Calling API endpoint."""
+    lead_id = body.lead_id or (body.metadata.get("crm_lead_id") if isinstance(body.metadata, dict) else None)
+    adapted = CallLeadRequest(
+        lead_id=lead_id,
+        agent_id=body.agent_id,
+        name=body.name,
+        phone=body.to_phone_number,
+        company=body.company,
+        interested_in=body.interested_in,
+        previous_summary=body.previous_summary,
+        notes=body.notes,
+        language=body.language,
+        dynamic_variables=body.prompt_dynamic_variables,
+        webhook_url=body.webhook_url,
+        channel=body.channel,
+        from_phone=body.from_phone_number,
+    )
+    return _create_call_internal(adapted, request, background_tasks)
 
-    # Fail fast before polluting Call History if Twilio credentials are missing
-    if body.channel == "twilio" and not is_twilio_configured():
-        raise HTTPException(
-            status_code=400,
-            detail="Twilio credentials missing. Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER and PUBLIC_BASE_URL in custom-voice-agent/.env",
-        )
 
-    greeting, start_lang = llm_engine.build_opening_greeting(lead_context)
-    default_wh = str(request.base_url).rstrip("/") + "/api/crm/webhook-test-receiver"
-    webhook_url = body.webhook_url if body.webhook_url is not None else default_wh
-
-    call_doc = crm_store.create_call({
-        **lead_context,
-        "language": start_lang,
-        "engine": "self-hosted-local",
-        "channel": body.channel,
-        "status": "in_progress",
-        "transcript": [{"role": "assistant", "content": greeting, "language": start_lang}],
-        "webhook_url": webhook_url,
-    })
-
-    # Channel routing: browser demo | Twilio (temporary approved carrier) | Asterisk SIP (future)
-    twilio_info = None
-    if body.channel == "twilio":
-        base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
-        twiml_url = f"{base_url}/api/twilio/twiml/{call_doc['call_id']}"
-        status_url = f"{base_url}/api/twilio/status/{call_doc['call_id']}"
-        tw_res = place_twilio_outbound_call(phone, twiml_url, status_url)
-        if not tw_res.get("ok"):
-            crm_store.update_call(call_doc["call_id"], status="failed", outcome="TWILIO_CALL_FAILED")
-            raise HTTPException(status_code=400, detail=tw_res.get("error") or "Twilio outbound call failed")
-        twilio_info = tw_res
-        twilio_call_sids[call_doc["call_id"]] = tw_res["call_sid"]
-        sip_status = f"twilio_queued:{tw_res['call_sid']}"
-    elif body.channel == "asterisk-sip":
-        sip_status = "ready_for_asterisk_originate"
-    else:
-        sip_status = "browser_demo_active"
-        background_tasks.add_task(prewarm_phrase, greeting, start_lang)
-
-    return {
-        "ok": True,
-        "call_id": call_doc["call_id"],
-        "lead_id": call_doc["lead_id"],
-        "name": call_doc["name"],
-        "phone": call_doc["phone"],
-        "language": start_lang,
-        "opening_greeting": greeting,
-        "sip_dispatch": sip_status,
-        "twilio": twilio_info,
-        "previous_summary_loaded": bool(lead_context["previous_summary"]),
-        "call": call_doc,
-    }
+@app.get("/api/v1/calling/call-sessions/{call_id}", dependencies=[Depends(verify_crm_key)])
+def v1_get_call_session(call_id: str):
+    call_doc = _sync_twilio_call_if_ended(crm_store.get_call(call_id))
+    if not call_doc:
+        raise HTTPException(status_code=404, detail="Call session not found")
+    return {"ok": True, "call": call_doc}
 
 
 @app.post("/api/crm/call-lead/{call_id}/turn", dependencies=[Depends(verify_crm_key)])
 def call_turn(call_id: str, body: CallTurnRequest):
-    """Process one caller utterance inside an active call session (RAG + self-hosted LLM + lead context)."""
     call_doc = crm_store.get_call(call_id)
     if not call_doc:
         raise HTTPException(status_code=404, detail="Call session not found")
     if call_doc["status"] == "completed":
         raise HTTPException(status_code=400, detail="Call already completed")
 
+    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
     transcript = list(call_doc.get("transcript") or [])
     transcript.append({"role": "user", "content": body.text})
 
@@ -373,7 +762,10 @@ def call_turn(call_id: str, body: CallTurnRequest):
         history=transcript[:-1],
         lead_context=call_doc,
         current_lang=call_doc.get("language") or "en",
+        agent_cfg=agent_cfg,
     )
+    _execute_tool_action(call_doc, agent_cfg, result.get("tool_action"))
+
     transcript.append({
         "role": "assistant",
         "content": result["reply"],
@@ -389,13 +781,13 @@ def call_turn(call_id: str, body: CallTurnRequest):
         "language": result["language"],
         "backend": result["backend"],
         "rag_sources": result["rag_sources"],
+        "tool_action": result.get("tool_action"),
         "call": updated,
     }
 
 
 @app.post("/api/crm/call-lead/{call_id}/end", dependencies=[Depends(verify_crm_key)])
 def end_call(call_id: str, override_duration: Optional[int] = None):
-    """End active call (idempotent), generate summary/sentiment/outcome, update CRM lead & fire HMAC-signed webhook."""
     call_doc = crm_store.get_call(call_id)
     if not call_doc:
         raise HTTPException(status_code=404, detail="Call session not found")
@@ -431,14 +823,15 @@ def end_call(call_id: str, override_duration: Optional[int] = None):
         **summary,
     )
 
-    # Update the lead's stored previous_summary only when actual conversation happened (never wipe notes on NO_RESPONSE!)
-    if updated and updated.get("lead_id"):
-        if summary["outcome"] != "NO_RESPONSE":
-            crm_store.upsert_lead({
-                "lead_id": updated["lead_id"],
-                "previous_summary": summary["conversation_summary"],
-                "status": "QUALIFIED" if summary["outcome"] == "DEMO_OR_CALLBACK_REQUESTED" else "CONTACTED",
-            })
+    if updated and updated.get("lead_id") and summary["outcome"] != "NO_RESPONSE":
+        crm_store.upsert_lead({
+            "lead_id": updated["lead_id"],
+            "previous_summary": summary["conversation_summary"],
+            "status": "DND" if summary["outcome"] == "DND_REQUESTED" else ("QUALIFIED" if summary["outcome"] == "DEMO_OR_CALLBACK_REQUESTED" else "CONTACTED"),
+            "last_call_outcome": summary["outcome"],
+            "last_lead_score": summary["lead_score"],
+            "dnd": summary["outcome"] == "DND_REQUESTED",
+        })
 
     wh_result = dispatch_crm_webhook(updated) if updated else {"delivered": False}
     final_call = crm_store.get_call(call_id)
@@ -464,9 +857,17 @@ def list_webhooks():
     return {"ok": True, "webhooks": crm_store.list_webhook_logs(), "mock_crm_inbox": mock_crm_inbox}
 
 
+@app.post("/api/crm/webhooks/{webhook_id}/retry", dependencies=[Depends(verify_crm_key)])
+def retry_webhook(webhook_id: str):
+    entry = crm_store.get_webhook_log(webhook_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Webhook log not found")
+    res = _deliver_webhook_payload(entry["call_id"], entry.get("lead_id", ""), entry["target_url"], entry["payload"])
+    return {"ok": True, "webhook": res}
+
+
 @app.post("/api/crm/webhook-test-receiver")
 async def webhook_test_receiver(request: Request):
-    """Mock CRM endpoint so reviewers can verify signed post-call webhooks immediately."""
     raw = (await request.body()).decode("utf-8")
     sig = request.headers.get("X-Fuerte-Signature", "")
     expected = "sha256=" + crm_store.sign_payload(config.WEBHOOK_SECRET, raw)
@@ -481,7 +882,6 @@ async def webhook_test_receiver(request: Request):
 
 @app.websocket("/ws/voice-call/{call_id}")
 async def ws_voice_call(ws: WebSocket, call_id: str):
-    """Live bidirectional WebSocket for browser mic/text testing (zero Twilio)."""
     await ws.accept()
     call_doc = crm_store.get_call(call_id)
     if not call_doc:
@@ -497,11 +897,13 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
                 if not user_text:
                     continue
                 curr = crm_store.get_call(call_id) or call_doc
+                agent_cfg = crm_store.get_agent(curr.get("agent_id") or "")
                 transcript = list(curr.get("transcript") or [])
                 transcript.append({"role": "user", "content": user_text})
                 ans = await asyncio.to_thread(
-                    llm_engine.generate_reply, user_text, transcript[:-1], curr, curr.get("language") or "en"
+                    llm_engine.generate_reply, user_text, transcript[:-1], curr, curr.get("language") or "en", agent_cfg
                 )
+                _execute_tool_action(curr, agent_cfg, ans.get("tool_action"))
                 transcript.append({"role": "assistant", "content": ans["reply"], "language": ans["language"]})
                 crm_store.update_call(call_id, transcript=transcript, language=ans["language"])
                 await ws.send_json({"type": "reply", **ans})
@@ -513,10 +915,9 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
         pass
 
 
-# ── Twilio Voice Webhooks (Uses ZERO Gemini/Groq/OpenAI — only local RAG + Ollama/vLLM!) ──
+# ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
 async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
-    """Pre-warm & return our fast Aura-1/Edge-TTS URL for Twilio <Play>, or '' to gracefully fall back to <Say>."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
         return ""
     audio, _, _ = await synthesize_neural_audio(text, lang)
@@ -527,7 +928,6 @@ async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
 
 
 async def _build_twilio_twiml_response(call_id: str, request: Request) -> Response:
-    """Initial TwiML returned to Twilio when call connects (knows CRM lead & previous summary!)."""
     call_doc = crm_store.get_call(call_id)
     if not call_doc:
         call_doc = crm_store.create_call({
@@ -538,7 +938,8 @@ async def _build_twilio_twiml_response(call_id: str, request: Request) -> Respon
             "engine": "self-hosted-local",
             "language": config.DEFAULT_LANGUAGE,
         })
-    greeting, lang = llm_engine.build_opening_greeting(call_doc)
+    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
+    greeting, lang = llm_engine.build_opening_greeting(call_doc, agent_cfg=agent_cfg)
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     mode = (request.query_params.get("mode") or config.TWILIO_MODE or "gather").lower()
 
@@ -564,16 +965,16 @@ async def twilio_twiml_post(call_id: str, request: Request):
 
 @app.post("/api/twilio/gather/{call_id}")
 async def twilio_gather(call_id: str, request: Request):
-    """Handle caller speech/DTMF turn on Twilio Gather using self-hosted RAG + local LLM."""
+    """Handle caller speech/DTMF turn on Twilio Gather with STT confidence & strict domain grounding."""
     form = await request.form()
     raw_speech = str(form.get("SpeechResult") or "").strip()
-    confidence = str(form.get("Confidence") or "").strip()
+    conf_str = str(form.get("Confidence") or "").strip()
     digits = str(form.get("Digits") or "").strip()
     try:
         silence = max(0, int(request.query_params.get("silence") or 0))
     except ValueError:
         silence = 0
-    print(f"[TWILIO_GATHER] call={call_id} speech={raw_speech!r} conf={confidence} digits={digits!r} silence={silence}", flush=True)
+    print(f"[TWILIO_GATHER] call={call_id} speech={raw_speech!r} conf={conf_str} digits={digits!r} silence={silence}", flush=True)
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     action_url = f"{base_url}/api/twilio/gather/{call_id}"
 
@@ -581,62 +982,69 @@ async def twilio_gather(call_id: str, request: Request):
     if not call_doc:
         return Response(content=build_hangup_twiml("Sorry, this call session could not be found."), media_type="text/xml")
 
+    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
     lang = call_doc.get("language") or "en"
 
-    # DTMF shortcuts: 1=English, 2=Hindi, 0=Human Callback
+    # DTMF shortcuts: 1=English, 2=Hindi, 0=Live Transfer or Callback
     if digits and not raw_speech:
         if digits == "2":
             crm_store.update_call(call_id, language="hi")
             msg = "हिंदी भाषा चुन ली गई है। बताइए मैं क्या मदद कर सकती हूँ?"
             play_url = await _twilio_play_url(base_url, msg, "hi")
-            xml = build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url)
-            return Response(content=xml, media_type="text/xml")
+            return Response(content=build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url), media_type="text/xml")
         if digits == "1":
             crm_store.update_call(call_id, language="en")
             msg = "Switched to English. How can I assist you?"
             play_url = await _twilio_play_url(base_url, msg, "en")
-            xml = build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url)
-            return Response(content=xml, media_type="text/xml")
+            return Response(content=build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url), media_type="text/xml")
         if digits == "0":
+            xfer = (agent_cfg.get("transfer_phone") or config.TRANSFER_PHONE_NUMBER or "").strip()
             await asyncio.to_thread(end_call, call_id)
+            if xfer:
+                msg = "हमारी सीनियर टीम से अभी कनेक्ट कर रही हूँ।" if lang == "hi" else "Connecting you to our senior team right now."
+                play_url = await _twilio_play_url(base_url, msg, lang)
+                return Response(content=build_transfer_twiml(msg, xfer, language=lang, play_url=play_url), media_type="text/xml")
             msg = "हमारी सीनियर टीम जल्द ही आपसे संपर्क करेगी। धन्यवाद!" if lang == "hi" else "Our senior team will call you back shortly. Thank you!"
             play_url = await _twilio_play_url(base_url, msg, lang)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
-    # Explicit hangup phrase
-    if raw_speech and raw_speech.lower().strip(".!? ") in {"bye", "goodbye", "alvida", "tata", "hang up", "disconnect", "call cut karo"}:
+    # Explicit hangup phrase (matches "ok bye", "bye bye", "alvida", "call cut karo")
+    if raw_speech and HANGUP_RE.search(raw_speech):
         await asyncio.to_thread(end_call, call_id)
         msg = "Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!" if lang == "hi" else "Thank you for speaking with Fuerte Developers. Have a great day!"
         play_url = await _twilio_play_url(base_url, msg, lang)
         return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
     if raw_speech:
-        # Phonetic cleanup for common Indian telephony STT mishearings
-        cleaned = raw_speech
-        low = cleaned.lower().strip(".!? ")
-        if low in {"hu r u", "hu ru", "who r u"}:
-            cleaned = "who are you"
-        cleaned = (
-            cleaned.replace("fuerta", "fuerte")
-            .replace("fuerza", "fuerte")
-            .replace("foundation", "founder and founded")
-            .replace("Foundation", "founder and founded")
-            .replace("servicing", "services")
-            .replace("Servicing", "services")
-            .replace("billing is fear", "billing sphere")
-            .replace("board lens", "botlens")
-            .replace("bot lens", "botlens")
-            .replace("apka care", "aapka care")
-            .replace("apka parking", "aapka parking")
-            .replace("fide pro", "faidepro")
-        )
-        turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
-        print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
-        play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
-        xml = build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url)
-        return Response(content=xml, media_type="text/xml")
+        cleaned = normalize_telephony_stt(raw_speech)
 
-    # Silence handling
+        # Low-confidence noisy telephony audio guard (stops misheard single words from hallucinating!)
+        if conf_str:
+            try:
+                conf = float(conf_str)
+            except ValueError:
+                conf = 1.0
+            if conf < config.MIN_STT_CONFIDENCE and not rag_engine.retrieve(cleaned, top_k=1) and not (GREETING_RE.search(cleaned) or ACK_RE.search(cleaned) or GOODBYE_TURN_RE.search(cleaned)):
+                prompt = "माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, your voice wasn't clear. Could you please repeat your question?"
+                play_url = await _twilio_play_url(base_url, prompt, lang)
+                return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
+
+        turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
+        print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
+
+        action = turn_res.get("tool_action") or {}
+        play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
+
+        if action.get("name") == "mark_dnd":
+            await asyncio.to_thread(end_call, call_id)
+            return Response(content=build_hangup_twiml(turn_res["reply"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
+
+        if action.get("name") == "transfer_call" and action.get("transfer_phone"):
+            await asyncio.to_thread(end_call, call_id)
+            return Response(content=build_transfer_twiml(turn_res["reply"], action["transfer_phone"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
+
+        return Response(content=build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url), media_type="text/xml")
+
     if silence >= 3:
         await asyncio.to_thread(end_call, call_id)
         msg = "लगता है आप व्यस्त हैं। हम बाद में कॉल करेंगे, धन्यवाद!" if lang == "hi" else "It seems you may be busy right now. We will follow up later. Thank you!"
@@ -650,7 +1058,6 @@ async def twilio_gather(call_id: str, request: Request):
 
 @app.post("/api/twilio/status/{call_id}")
 async def twilio_status(call_id: str, request: Request):
-    """Twilio StatusCallback: finalizes call summary & fires HMAC-signed CRM webhook."""
     form = await request.form()
     status = str(form.get("CallStatus") or "").lower()
     if status in {"completed", "busy", "no-answer", "failed", "canceled"}:
@@ -660,8 +1067,16 @@ async def twilio_status(call_id: str, request: Request):
     return Response(status_code=204)
 
 
+@app.post("/api/twilio/recording/{call_id}")
+async def twilio_recording(call_id: str, request: Request):
+    form = await request.form()
+    rec_url = str(form.get("RecordingUrl") or "").strip()
+    if rec_url:
+        crm_store.update_call(call_id, recording_url=f"{rec_url}.mp3" if not rec_url.endswith(".mp3") else rec_url)
+    return Response(status_code=204)
+
+
 @app.websocket("/ws/twilio-stream/{call_id}")
 async def ws_twilio_stream(ws: WebSocket, call_id: str):
-    """Paid Twilio <Connect><Stream> WebSocket routed to our self-hosted Faster-Whisper + Qwen + Piper stack."""
     await ws.accept()
     await handle_twilio_stream_ws(ws, call_id, voice_pipeline, llm_engine, crm_store, end_call)

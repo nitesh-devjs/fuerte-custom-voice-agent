@@ -1,12 +1,15 @@
 """Twilio Telephony Bridge for Fuerte Self-Hosted Voice AI Agent.
 
 Connects Twilio calls directly to our self-hosted open-source AI engine
-(RAG + local Ollama/vLLM Qwen2.5 + Faster-Whisper/Piper on GPU).
+(RAG + local Ollama/vLLM Qwen2.5 or 24/7 Cloudflare open-weight + Faster-Whisper/Piper on GPU).
 ZERO Gemini, ZERO Groq, ZERO OpenAI, ZERO Ravan APIs!
 
-Supports two Twilio modes:
-1. `gather` (default — works on Twilio Free Trial & Paid accounts)
+Features:
+1. `gather` (default — works on Twilio Free Trial & Paid accounts, `speechModel="phone_call"`)
 2. `stream` (bidirectional <Connect><Stream> 8kHz mu-law — for Paid Twilio + GPU server)
+3. Multi-From Trial fallback (comma-separated TWILIO_PHONE_NUMBER + TWILIO_FROM_MAP JSON)
+4. Live human transfer via `<Dial>` (`build_transfer_twiml`)
+5. Optional call recording callback (`RecordingStatusCallback`)
 """
 
 import asyncio
@@ -17,7 +20,7 @@ import struct
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 import config
 from asterisk_bridge import downsample_16k_to_8k_pcm16, upsample_8k_to_16k_pcm16
@@ -72,10 +75,11 @@ def pcm16_to_mulaw(pcm_bytes: bytes) -> bytes:
 
 TWILIO_SPEECH_HINTS = (
     "yes, haan, ha, no, nahi, ok, Fuerte Developers, Fuerte, fuertedevelopers, Aditya Prakash, Pooja Gangwani, "
-    "who are the founders, founder, foundation, CEO, services, servicing, products, Billing Sphere, FD CRM, "
-    "FAIDEPRO, IMF, Imagedoor, Digital Card, BOTLens, Aapka Care, Aapka Parking, ERP, GST, ITR, Trademark, "
-    "Rajkot, Gurugram, Dubai, Canada, SEO, digital marketing, website, mobile app, branding, packaging, "
-    "Hindi me baat karo, English, price, demo, callback, contact number, office address"
+    "who are the founders, founder, CEO, services, products, packages, pricing, SMM, Silver Plan, Gold Plan, "
+    "Meta Ads, Google AdWords, Billing Sphere, FD CRM, FAIDEPRO, IMF, Imagedoor, Digital Card, BOTLens, "
+    "Aapka Care, Aapka Parking, ERP, GST, ITR, Trademark, DSC, CIBIL, Rajkot, Gurugram, Dubai, Canada, "
+    "SEO, digital marketing, website, mobile app, branding, packaging, book a demo, callback, transfer, "
+    "Hindi me baat karo, English, contact number, office address, AI voice agent, stop calling"
 )
 
 
@@ -100,7 +104,7 @@ def build_gather_twiml(say_text: str, action_url: str, language: str = "en", nex
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"
-        f'  <Gather input="speech dtmf" numDigits="1" timeout="10" speechTimeout="auto" bargeIn="true" '
+        f'  <Gather input="speech dtmf" numDigits="1" timeout="10" speechTimeout="auto" speechModel="phone_call" bargeIn="true" '
         f'profanityFilter="false" language="{gather_lang}" hints="{_xml(TWILIO_SPEECH_HINTS)}" '
         f'action="{_xml(action_url)}" method="POST">'
         f"{prompt_block}\n"
@@ -121,6 +125,18 @@ def build_hangup_twiml(say_text: str, language: str = "en", play_url: str = "") 
     )
 
 
+def build_transfer_twiml(say_text: str, transfer_phone: str, language: str = "en", play_url: str = "") -> str:
+    """Live human handoff TwiML using Twilio <Dial>."""
+    media_block = f'<Play>{_xml(play_url)}</Play>' if play_url else f'<Say {_voice_attrs(language)}>{_xml(say_text)}</Say>'
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        f"  {media_block}\n"
+        f'  <Dial timeout="25">{_xml(transfer_phone)}</Dial>\n'
+        "</Response>"
+    )
+
+
 def build_stream_twiml(wss_url: str, call_id: str) -> str:
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -136,6 +152,26 @@ def build_stream_twiml(wss_url: str, call_id: str) -> str:
 
 def is_twilio_configured() -> bool:
     return bool(config.TWILIO_ACCOUNT_SID and config.TWILIO_AUTH_TOKEN and config.TWILIO_PHONE_NUMBER)
+
+
+def _get_from_candidates(to_phone: str, explicit_from: str = "") -> List[str]:
+    candidates: List[str] = []
+    if explicit_from:
+        candidates.append(explicit_from.strip())
+    if config.TWILIO_FROM_MAP:
+        try:
+            fmap = json.loads(config.TWILIO_FROM_MAP)
+            if isinstance(fmap, dict):
+                mapped = fmap.get(to_phone) or fmap.get(to_phone.strip())
+                if mapped and mapped not in candidates:
+                    candidates.append(str(mapped).strip())
+        except ValueError:
+            pass
+    for part in str(config.TWILIO_PHONE_NUMBER or "").split(","):
+        p = part.strip()
+        if p and p not in candidates:
+            candidates.append(p)
+    return candidates
 
 
 def _post_twilio_form(url: str, form_data: bytes, auth_header: str) -> Tuple[int, Dict]:
@@ -177,8 +213,15 @@ def fetch_twilio_call_status(call_sid: str) -> Dict:
         return {"ok": False, "error": str(exc)}
 
 
-def place_twilio_outbound_call(to_phone: str, twiml_url: str, status_callback_url: str = "") -> Dict:
-    """Place an outbound call via Twilio REST API (auto-retries basic params on Trial accounts)."""
+def place_twilio_outbound_call(
+    to_phone: str,
+    twiml_url: str,
+    status_callback_url: str = "",
+    from_phone: str = "",
+    record: bool = False,
+    recording_callback_url: str = "",
+) -> Dict:
+    """Place outbound call via Twilio REST API (auto-retries Trial basic params & multi-From pool on 573002)."""
     if not is_twilio_configured():
         return {"ok": False, "error": "Twilio credentials not set in custom-voice-agent/.env"}
 
@@ -186,28 +229,46 @@ def place_twilio_outbound_call(to_phone: str, twiml_url: str, status_callback_ur
     token_b64 = base64.b64encode(f"{config.TWILIO_ACCOUNT_SID}:{config.TWILIO_AUTH_TOKEN}".encode("utf-8")).decode("ascii")
     auth_header = f"Basic {token_b64}"
 
-    full_params = [("To", to_phone), ("From", config.TWILIO_PHONE_NUMBER), ("Url", twiml_url), ("Timeout", "30")]
-    if status_callback_url:
-        full_params.extend([
-            ("StatusCallback", status_callback_url),
-            ("StatusCallbackMethod", "POST"),
-            ("StatusCallbackEvent", "completed"),
-            ("StatusCallbackEvent", "busy"),
-            ("StatusCallbackEvent", "no-answer"),
-            ("StatusCallbackEvent", "failed"),
-        ])
+    candidates = _get_from_candidates(to_phone, explicit_from=from_phone)
+    last_err: Dict = {"ok": False, "error": "No TWILIO_PHONE_NUMBER configured"}
 
-    code, parsed = _post_twilio_form(endpoint, urllib.parse.urlencode(full_params).encode("utf-8"), auth_header)
+    for cand_from in candidates:
+        full_params = [("To", to_phone), ("From", cand_from), ("Url", twiml_url), ("Timeout", "30")]
+        if status_callback_url:
+            full_params.extend([
+                ("StatusCallback", status_callback_url),
+                ("StatusCallbackMethod", "POST"),
+                ("StatusCallbackEvent", "completed"),
+                ("StatusCallbackEvent", "busy"),
+                ("StatusCallbackEvent", "no-answer"),
+                ("StatusCallbackEvent", "failed"),
+            ])
+        if record and recording_callback_url:
+            full_params.extend([
+                ("Record", "true"),
+                ("RecordingStatusCallback", recording_callback_url),
+                ("RecordingStatusCallbackMethod", "POST"),
+            ])
 
-    # Twilio Trial accounts reject Timeout / StatusCallback params -> auto-retry basic {To, From, Url}
-    msg = str(parsed.get("message") or "")
-    if code >= 400 and ("trial accounts have limited" in msg.lower() or "disallowed parameters" in msg.lower()):
-        basic = urllib.parse.urlencode({"To": to_phone, "From": config.TWILIO_PHONE_NUMBER, "Url": twiml_url}).encode("utf-8")
-        code, parsed = _post_twilio_form(endpoint, basic, auth_header)
+        code, parsed = _post_twilio_form(endpoint, urllib.parse.urlencode(full_params).encode("utf-8"), auth_header)
 
-    if 200 <= code < 300 and parsed.get("sid"):
-        return {"ok": True, "call_sid": parsed["sid"], "status": parsed.get("status", "queued"), "from": config.TWILIO_PHONE_NUMBER}
-    return {"ok": False, "error": parsed.get("message") or f"Twilio HTTP {code}", "code": parsed.get("code")}
+        # Twilio Trial accounts reject Timeout / StatusCallback / Record params -> retry basic {To, From, Url}
+        msg = str(parsed.get("message") or "")
+        if code >= 400 and ("trial accounts have limited" in msg.lower() or "disallowed parameters" in msg.lower()):
+            basic = urllib.parse.urlencode({"To": to_phone, "From": cand_from, "Url": twiml_url}).encode("utf-8")
+            code, parsed = _post_twilio_form(endpoint, basic, auth_header)
+            msg = str(parsed.get("message") or "")
+
+        if 200 <= code < 300 and parsed.get("sid"):
+            return {"ok": True, "call_sid": parsed["sid"], "status": parsed.get("status", "queued"), "from": cand_from}
+
+        last_err = {"ok": False, "error": msg or f"Twilio HTTP {code}", "code": parsed.get("code")}
+        # Error 573002: try next assigned Trial From number if available
+        if str(parsed.get("code") or "") == "573002" or "isn't assigned to this verified voice recipient" in msg.lower():
+            continue
+        break
+
+    return last_err
 
 
 async def handle_twilio_stream_ws(ws, call_id: str, voice_pipeline, llm_engine, crm_store, finalize_fn) -> None:
@@ -241,7 +302,8 @@ async def handle_twilio_stream_ws(ws, call_id: str, voice_pipeline, llm_engine, 
                 stream_sid = msg.get("streamSid") or (msg.get("start") or {}).get("streamSid") or ""
                 call_doc = crm_store.get_call(call_id)
                 if call_doc:
-                    greeting, lang = llm_engine.build_opening_greeting(call_doc)
+                    agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
+                    greeting, lang = llm_engine.build_opening_greeting(call_doc, agent_cfg=agent_cfg)
                     await speak_mulaw(greeting, lang)
                 continue
 
@@ -263,9 +325,10 @@ async def handle_twilio_stream_ws(ws, call_id: str, voice_pipeline, llm_engine, 
                     user_text = (stt.get("text") or "").strip()
                     if user_text:
                         curr = crm_store.get_call(call_id) or {"language": "en", "transcript": []}
+                        agent_cfg = crm_store.get_agent(curr.get("agent_id") or "")
                         transcript = list(curr.get("transcript") or [])
                         transcript.append({"role": "user", "content": user_text})
-                        ans = await asyncio.to_thread(llm_engine.generate_reply, user_text, transcript[:-1], curr, curr.get("language") or "en")
+                        ans = await asyncio.to_thread(llm_engine.generate_reply, user_text, transcript[:-1], curr, curr.get("language") or "en", agent_cfg)
                         transcript.append({"role": "assistant", "content": ans["reply"], "language": ans["language"]})
                         crm_store.update_call(call_id, transcript=transcript, language=ans["language"])
                         await speak_mulaw(ans["reply"], ans["language"])
