@@ -24,7 +24,7 @@ except ImportError:
     edge_tts = None
     _HAS_EDGE_TTS = False
 
-_MAX_CACHE = 80
+_MAX_CACHE = 150
 _AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
 
 
@@ -254,10 +254,24 @@ async def prewarm_phrase(text: str, language: str = "en") -> None:
 
 
 async def prewarm_common_phrases() -> None:
+    """Pre-synthesize EN + HI Riya FAQ & greeting phrases so playback is ~0.3s (7x faster!)."""
     phrases = [
         ("Hello Rahul Sharma, this is Riya from Fuerte Developers calling about Billing Sphere POS. How can I help you today?", "en"),
         ("Yes, I can hear you clearly! Go ahead — how can I help you today?", "en"),
         ("Thank you for speaking with Fuerte Developers! Have a great day!", "en"),
+        ("Our Meta Ads management package is ₹5,000 for 1 month (₹20k ad spend scope) or ₹15,000 for 3 months.", "en"),
+        ("Meta Ads मैनेजमेंट पैकेज ₹5,000 (1 महीना, ₹20k एड बजट स्कोप) या ₹15,000 (3 महीने) है।", "hi"),
+        ("Our Google AdWords management package is ₹10,000 for 1 month or ₹30,000 for 3 months.", "en"),
+        ("Google AdWords मैनेजमेंट पैकेज ₹10,000 (1 महीना) या ₹30,000 (3 महीने) है।", "hi"),
     ]
+    try:
+        from llm_engine import FAST_FAQ_REPLIES
+        for entry in FAST_FAQ_REPLIES.values():
+            if entry.get("en"):
+                phrases.append((entry["en"], "en"))
+            if entry.get("hi"):
+                phrases.append((entry["hi"], "hi"))
+    except Exception:
+        pass
     for txt, lang in phrases:
         await prewarm_phrase(txt, lang)

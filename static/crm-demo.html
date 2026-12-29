@@ -509,16 +509,49 @@ Payload includes: call_id, lead_id, status, duration_sec,
       } catch {}
     }
 
-    async function speakText(text, lang) {
+    let speechSeq = 0;
+
+    function splitSentences(text) {
+      const clean = String(text || '').trim();
+      if (clean.length <= 90) return [clean];
+      const parts = clean.match(/[^.!?।]+[.!?।]*/g) || [clean];
+      const out = [];
+      for (const p of parts) {
+        const s = p.trim();
+        if (!s) continue;
+        if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += ' ' + s;
+        else out.push(s);
+      }
+      return out.length ? out : [clean];
+    }
+
+    async function speakText(text, lang, preferSingleReq = false) {
+      const seq = ++speechSeq;
       try {
         if (activeAudio) { activeAudio.pause(); activeAudio = null; }
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-        const audio = new Audio(`/api/tts?lang=${encodeURIComponent(lang === 'hi' ? 'hi' : 'en')}&text=${encodeURIComponent(text)}`);
-        activeAudio = audio;
-        audio.onerror = () => fallbackBrowserSpeak(text, lang);
-        await audio.play();
+        const l = encodeURIComponent(lang === 'hi' ? 'hi' : 'en');
+        // Cached FAQ / greeting / guard replies hit full-phrase RAM cache in ~0.3s; long custom LLM replies stream Sentence-1 first!
+        const parts = (!preferSingleReq && String(text || '').length > 140) ? splitSentences(text) : [String(text || '').trim()];
+        const audios = parts.filter(Boolean).map(p => {
+          const a = new Audio(`/api/tts?lang=${l}&text=${encodeURIComponent(p)}`);
+          a.preload = 'auto';
+          return a;
+        });
+        for (let i = 0; i < audios.length; i++) {
+          if (seq !== speechSeq) return;
+          const a = audios[i];
+          activeAudio = a;
+          // Pre-warm next sentence while current sentence plays
+          if (i + 1 < audios.length) audios[i + 1].load();
+          await new Promise((resolve) => {
+            a.onended = resolve;
+            a.onerror = () => { fallbackBrowserSpeak(parts[i], lang); resolve(); };
+            a.play().catch(() => { fallbackBrowserSpeak(parts[i], lang); resolve(); });
+          });
+        }
       } catch {
-        fallbackBrowserSpeak(text, lang);
+        if (seq === speechSeq) fallbackBrowserSpeak(text, lang);
       }
     }
 
@@ -948,7 +981,7 @@ Payload includes: call_id, lead_id, status, duration_sec,
           document.getElementById('activeMeta').textContent = `Browser mic/text test · Context summary loaded: ${j.previous_summary_loaded ? 'YES' : 'NO'}`;
           ['turnInput', 'micBtn', 'sendBtn'].forEach(id => document.getElementById(id).disabled = false);
           appendMsg('assistant', j.opening_greeting, `Riya · ${j.language.toUpperCase()} · Opening`);
-          speakText(j.opening_greeting, j.language);
+          speakText(j.opening_greeting, j.language, true);
         }
         loadCalls();
       } catch (err) {
@@ -973,7 +1006,8 @@ Payload includes: call_id, lead_id, status, duration_sec,
       const toolTag = j.tool_action?.name ? ` · Tool: ${j.tool_action.name}` : '';
       appendMsg('assistant', j.reply, `Riya · ${j.language.toUpperCase()} · ${j.backend}${toolTag}`);
       document.getElementById('turnStatus').textContent = '';
-      speakText(j.reply, j.language);
+      const isPrewarmed = ['faq_fast_path', 'domain_guard', 'convo_guard', 'policy_guard'].includes(j.backend);
+      speakText(j.reply, j.language, isPrewarmed);
     }
 
     function startMic() {

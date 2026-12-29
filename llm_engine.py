@@ -194,8 +194,64 @@ def _trim_incomplete_tail(text: str) -> str:
     return s
 
 
+# Exact natural spoken FAQ fast-path (0ms LLM bypass, character-matched by voice_tts pre-warm cache!)
+FAST_FAQ_REPLIES: Dict[str, Dict[str, str]] = {
+    "services_overview": {
+        "en": "We offer Digital Marketing and AI SEO, Web, Mobile App and Custom ERP Development, Branding and Packaging Design, and Business Tax, GST, Trademark and Legal Solutions. Which area would you like to explore?",
+        "hi": "हम Digital Marketing व AI SEO, Web, Mobile App व ERP Software Development, Branding व Packaging, और Business Tax, GST, Trademark व Legal Solutions देते हैं। आप किस सर्विस के बारे में जानना चाहते हैं?",
+    },
+    "products_overview": {
+        "en": "We build FAIDEPRO, Billing Sphere POS, FD CRM with HRMS, BOTLens face attendance, Aapka Care clinic software, Aapka Parking, Imagedoor, and Digital Card. Which product would you like to hear about?",
+        "hi": "हमारे प्रोडक्ट्स हैं: FAIDEPRO, Billing Sphere POS, FD CRM व HRMS, BOTLens अटेंडेंस, Aapka Care, Aapka Parking, Imagedoor और Digital Card। आप किस प्रोडक्ट के बारे में जानना चाहते हैं?",
+    },
+    "leadership": {
+        "en": "Fuerte Developers was founded in 2017 by Aditya Prakash, Founder and CEO, along with Co-Founder Pooja Gangwani, an AI and Digital Marketing Growth Strategist.",
+        "hi": "Fuerte Developers की स्थापना 2017 में Founder और CEO Aditya Prakash ने की थी, और Co-Founder Pooja Gangwani हैं।",
+    },
+    "packages_pricing": {
+        "en": "Our published SMM Silver Plan is ₹29,999 per month and Gold Plan is ₹49,999 per month. Meta Ads management starts at ₹5,000 for 1 month, Google AdWords at ₹10,000 for 1 month, FAIDEPRO is ₹500 per year, and Digital Card is $10 per year.",
+        "hi": "हमारे SMM Silver Plan की कीमत ₹29,999/महीना और Gold Plan की ₹49,999/महीना है। Meta Ads ₹5,000 (1 महीना), Google AdWords ₹10,000 (1 महीना), FAIDEPRO ₹500/साल और Digital Card $10/साल है।",
+    },
+    "ai_voice_agent": {
+        "en": "Yes, we build custom AI voice calling agents that connect to FD CRM, Zoho, HubSpot, or any CRM with 1-click calling, live transfer, demo booking, transcripts, and signed post-call webhooks.",
+        "hi": "हाँ, हम कस्टम AI वॉइस कॉलिंग एजेंट बनाते हैं जो FD CRM, Zoho, HubSpot या किसी भी CRM से 1-क्लिक कॉलिंग, लाइव ट्रांसफर, डेमो बुकिंग और वेबहुक के साथ जुड़ते हैं।",
+    },
+    "offices_global": {
+        "en": "Our Head Office is at The Spire, 150 Feet Ring Road, Madhapar, Rajkot, with a Gurugram branch at Platinum Tower, Sector 47, plus presence in Dubai and Canada with Radhika Dasani.",
+        "hi": "हमारा हेड ऑफिस राजकोट में द स्पायर, माधापर में है, गुरुग्राम ब्रांच सेक्टर 47 प्लैटिनम टावर में है, और दुबई व कनाडा (Radhika Dasani) में भी हमारी मौजूदगी है।",
+    },
+    "contact_info": {
+        "en": "You can reach Fuerte Developers at +91 79904 86477 or +91 97240 00697, or email info@fuertedevelopers.in.",
+        "hi": "आप Fuerte Developers से +91 79904 86477 या +91 97240 00697 पर, या info@fuertedevelopers.in पर संपर्क कर सकते हैं।",
+    },
+    "off_topic": {
+        "en": "Sorry, I didn't catch how that relates to Fuerte Developers — I can help with our services, software products, marketing packages, or booking a free consultation. Which one would you like to know about?",
+        "hi": "माफ़ कीजिए, मैं आपका सवाल ठीक से समझ नहीं पाई — मैं Fuerte Developers की सर्विसेस, सॉफ्टवेयर प्रोडक्ट्स, मार्केटिंग पैकेज या फ्री कंसल्टेशन में मदद कर सकती हूँ। आप किस बारे में जानना चाहते हैं?",
+    },
+}
+
+COMPLEX_QUERY_RE = re.compile(
+    r"\b(compare|difference|versus|vs|why|how does|for my|better|recommend|suggest|custom|integrate with my|also|explain more|detail|silver only|gold only|3 month|three month)\b",
+    re.IGNORECASE,
+)
+
+
+def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]:
+    """Return instant natural spoken reply for clean direct FAQ queries (skips ~750ms LLM call)."""
+    if not hits or len(text) > 95 or COMPLEX_QUERY_RE.search(text):
+        return None
+    top_id = hits[0]["id"]
+    top_score = float(hits[0].get("score") or 0.0)
+    if top_id in FAST_FAQ_REPLIES and top_score >= 4.0:
+        lang = "hi" if language == "hi" else "en"
+        return FAST_FAQ_REPLIES[top_id][lang]
+    return None
+
+
 def _off_topic_redirect(language: str, assistant_name: str, company_name: str) -> str:
     spoken_co = re.sub(r"\s+Pvt\.?\s+Ltd\.?", "", company_name or "Fuerte Developers", flags=re.IGNORECASE).strip()
+    if spoken_co.lower() == "fuerte developers":
+        return FAST_FAQ_REPLIES["off_topic"]["hi" if language == "hi" else "en"]
     if language == "hi":
         return (
             f"माफ़ कीजिए, मैं आपका सवाल ठीक से समझ नहीं पाई — मैं {spoken_co} की सर्विसेस, सॉफ्टवेयर प्रोडक्ट्स, "
@@ -395,32 +451,39 @@ class LocalLLMEngine:
             self._mark_llm_unreachable(30.0)
             return None
 
-    def _call_cloudflare_ai(self, messages: List[Dict], max_tokens: int = 145) -> Optional[str]:
-        """24/7 free-tier open-weight backup (Cloudflare Workers AI: Llama 3.1 / Qwen — zero Gemini/Groq/OpenAI)."""
+    def _call_cloudflare_ai(self, messages: List[Dict], max_tokens: int = 180) -> Optional[str]:
+        """24/7 free-tier open-weight backup (tries fast model first, auto-falls back to standard model)."""
         if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
             return None
-        url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{config.CF_AI_MODEL}"
-        payload = json.dumps({
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "temperature": 0.25,
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {config.CF_API_TOKEN}",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                txt = ((data.get("result") or {}).get("response") or "").strip()
-                return txt or None
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError):
-            return None
+        models = [config.CF_AI_MODEL]
+        fb = getattr(config, "CF_AI_FALLBACK_MODEL", "@cf/meta/llama-3.1-8b-instruct")
+        if fb and fb not in models:
+            models.append(fb)
+        for model in models:
+            url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{model}"
+            payload = json.dumps({
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "temperature": 0.25,
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {config.CF_API_TOKEN}",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=12) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    txt = ((data.get("result") or {}).get("response") or "").strip()
+                    if txt:
+                        return txt
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError):
+                continue
+        return None
 
     def _run_llm(self, messages: List[Dict], max_tokens: int = 145) -> Tuple[Optional[str], str]:
         if config.LLM_BACKEND == "openai_local":
@@ -625,6 +688,26 @@ class LocalLLMEngine:
         if not hits and is_allowed_convo:
             reply_fast = self._local_rag_reply(text, new_lang, lead_context, [], agent_cfg=agent)
             return {"reply": reply_fast, "language": new_lang, "backend": "convo_guard", "rag_sources": [], "tool_action": None}
+
+        # Instant 0ms FAQ fast-path for default Fuerte agent (matches pre-warmed edge-tts cache!)
+        if company_name.lower().startswith("fuerte") and not is_allowed_convo:
+            faq_hit = _match_fast_faq(text, new_lang, hits)
+            if faq_hit:
+                # Keep specific Meta/Google Ads price queries hitting LLM/concise detail if asking strictly one ad type
+                if hits[0]["id"] == "packages_pricing" and re.search(r"\b(meta|facebook|google|adwords)\b", text, re.IGNORECASE):
+                    if re.search(r"\b(meta|facebook)\b", text, re.IGNORECASE):
+                        faq_hit = (
+                            "Meta Ads मैनेजमेंट पैकेज ₹5,000 (1 महीना, ₹20k एड बजट स्कोप) या ₹15,000 (3 महीने) है।"
+                            if new_lang == "hi"
+                            else "Our Meta Ads management package is ₹5,000 for 1 month (₹20k ad spend scope) or ₹15,000 for 3 months."
+                        )
+                    elif re.search(r"\b(google|adwords)\b", text, re.IGNORECASE):
+                        faq_hit = (
+                            "Google AdWords मैनेजमेंट पैकेज ₹10,000 (1 महीना) या ₹30,000 (3 महीने) है।"
+                            if new_lang == "hi"
+                            else "Our Google AdWords management package is ₹10,000 for 1 month or ₹30,000 for 3 months."
+                        )
+                return {"reply": faq_hit, "language": new_lang, "backend": "faq_fast_path", "rag_sources": [h["id"] for h in hits], "tool_action": None}
 
         rag_context = "\n".join(f"- {h['title']}: {h['content_en']}" for h in hits)
         system_prompt = self.build_system_prompt(lead_context, rag_context, new_lang, agent_cfg=agent)

@@ -104,7 +104,7 @@ def build_gather_twiml(say_text: str, action_url: str, language: str = "en", nex
     return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         "<Response>\n"
-        f'  <Gather input="speech dtmf" numDigits="1" timeout="10" speechTimeout="auto" speechModel="phone_call" bargeIn="true" '
+        f'  <Gather input="speech dtmf" numDigits="1" timeout="10" speechTimeout="auto" bargeIn="true" '
         f'profanityFilter="false" language="{gather_lang}" hints="{_xml(TWILIO_SPEECH_HINTS)}" '
         f'action="{_xml(action_url)}" method="POST">'
         f"{prompt_block}\n"

@@ -308,7 +308,7 @@ def test_twilio_webhooks_transfer_multifrom_and_codec(monkeypatch):
 
     tw_gather = client.post(f"/api/twilio/twiml/{call_id}")
     assert tw_gather.status_code == 200
-    assert 'speechModel="phone_call"' in tw_gather.text and "Priya Patel" in tw_gather.text
+    assert 'speechTimeout="auto"' in tw_gather.text and 'speechModel=' not in tw_gather.text and "Priya Patel" in tw_gather.text
 
     tw_stream = client.post(f"/api/twilio/twiml/{call_id}?mode=stream")
     assert tw_stream.status_code == 200 and "<Stream" in tw_stream.text
