@@ -9,9 +9,11 @@ import asyncio
 import hashlib
 import io
 import json
+import tempfile
 import urllib.error
 import urllib.request
 from collections import OrderedDict
+from pathlib import Path
 from typing import AsyncIterator, Dict, Optional, Tuple
 
 import config
@@ -27,6 +29,8 @@ except ImportError:
 _MAX_CACHE = 150
 _AUDIO_CACHE: "OrderedDict[str, Tuple[bytes, str, str]]" = OrderedDict()
 _AUDIO_BY_ID: "OrderedDict[str, Tuple[bytes, str]]" = OrderedDict()
+_DISK_CACHE_DIR = Path(tempfile.gettempdir()) / "fuerte_tts_cache"
+_DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def tts_capabilities() -> Dict:
@@ -63,21 +67,38 @@ def _cache_set(key: str, val: Tuple[bytes, str, str]) -> None:
 
 
 def store_audio_token(text: str, language: str, audio: bytes, media_type: str = "audio/mpeg") -> str:
-    """Store synthesized MP3 under a short 16-char ID for clean `/api/tts-cache/{token}.mp3` Twilio URLs."""
+    """Store synthesized MP3 under a short 16-char ID in RAM + /tmp for clean `/api/tts-cache/{token}.mp3` URLs."""
     lang = "hi" if language == "hi" else "en"
     token = hashlib.sha256(f"{lang}|{text}".encode("utf-8")).hexdigest()[:16]
     _AUDIO_BY_ID[token] = (audio, media_type)
     _AUDIO_BY_ID.move_to_end(token)
     while len(_AUDIO_BY_ID) > _MAX_CACHE * 2:
         _AUDIO_BY_ID.popitem(last=False)
+    try:
+        (_DISK_CACHE_DIR / f"{token}.mp3").write_bytes(audio)
+    except OSError:
+        pass
     return token
 
 
 def get_audio_token(token: str) -> Optional[Tuple[bytes, str]]:
-    val = _AUDIO_BY_ID.get(token)
+    clean = "".join(ch for ch in (token or "") if ch in "0123456789abcdef")[:16]
+    if not clean:
+        return None
+    val = _AUDIO_BY_ID.get(clean)
     if val is not None:
-        _AUDIO_BY_ID.move_to_end(token)
-    return val
+        _AUDIO_BY_ID.move_to_end(clean)
+        return val
+    disk = _DISK_CACHE_DIR / f"{clean}.mp3"
+    if disk.exists():
+        try:
+            data = disk.read_bytes()
+            if data:
+                _AUDIO_BY_ID[clean] = (data, "audio/mpeg")
+                return data, "audio/mpeg"
+        except OSError:
+            pass
+    return None
 
 
 def _fetch_cloudflare_aura_tts(text: str, language: str) -> Optional[Tuple[bytes, str]]:

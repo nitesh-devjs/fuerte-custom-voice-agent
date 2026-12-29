@@ -494,7 +494,7 @@ class LocalLLMEngine:
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=12) as resp:
+                with urllib.request.urlopen(req, timeout=4.5) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     txt = ((data.get("result") or {}).get("response") or "").strip()
                     if txt:

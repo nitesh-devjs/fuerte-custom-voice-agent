@@ -64,6 +64,13 @@ audiosocket_server = AudioSocketServer(voice_pipeline, llm_engine, crm_store)
 
 mock_crm_inbox: List[Dict] = []
 twilio_call_sids: Dict[str, str] = {}
+twilio_debug_events: List[Dict] = []
+
+
+def _record_twilio_event(ev: Dict) -> None:
+    twilio_debug_events.insert(0, {"ts": datetime.now(timezone.utc).isoformat(), **ev})
+    if len(twilio_debug_events) > 40:
+        del twilio_debug_events[40:]
 
 
 def _ist_hour_now() -> int:
@@ -518,23 +525,52 @@ def health():
     }
 
 
-@app.get("/api/tts-cache/{token}.mp3")
-async def tts_cached_mp3(token: str):
-    """Serve pre-synthesized MP3 with fixed Content-Length & Accept-Ranges for rock-solid Twilio <Play>."""
+@app.get("/api/debug/twilio-events")
+def get_twilio_debug_events():
+    return {"ok": True, "count": len(twilio_debug_events), "events": twilio_debug_events}
+
+
+@app.api_route("/api/tts-cache/{token}.mp3", methods=["GET", "HEAD"])
+async def tts_cached_mp3(token: str, request: Request):
+    """Serve pre-synthesized MP3 with GET/HEAD + 206 Range + fixed Content-Length for rock-solid Twilio <Play>."""
     item = get_audio_token(token)
     if not item:
+        _record_twilio_event({"event": "tts_cache_miss", "token": token, "method": request.method})
         raise HTTPException(status_code=404, detail="Audio clip expired or not found")
     audio, media_type = item
-    return Response(
-        content=audio,
-        media_type=media_type,
-        headers={
-            "Content-Length": str(len(audio)),
-            "Accept-Ranges": "bytes",
-            "Cache-Control": "public, max-age=3600",
-            "X-TTS-Engine": "edge_tts_token_cached",
-        },
-    )
+    total = len(audio)
+    base_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=3600",
+        "X-TTS-Engine": "edge_tts_token_cached",
+    }
+    if request.method == "HEAD":
+        return Response(content=b"", media_type=media_type, headers={**base_headers, "Content-Length": str(total)})
+
+    rng = request.headers.get("range") or request.headers.get("Range") or ""
+    if rng.startswith("bytes="):
+        try:
+            spec = rng.replace("bytes=", "").split(",")[0].strip()
+            s_str, e_str = spec.split("-", 1)
+            start = int(s_str) if s_str else 0
+            end = int(e_str) if e_str else total - 1
+            start = max(0, min(start, total - 1))
+            end = max(start, min(end, total - 1))
+            chunk = audio[start : end + 1]
+            return Response(
+                content=chunk,
+                status_code=206,
+                media_type=media_type,
+                headers={
+                    **base_headers,
+                    "Content-Range": f"bytes {start}-{end}/{total}",
+                    "Content-Length": str(len(chunk)),
+                },
+            )
+        except Exception:
+            pass
+
+    return Response(content=audio, media_type=media_type, headers={**base_headers, "Content-Length": str(total)})
 
 
 @app.get("/api/tts")
@@ -947,13 +983,14 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
 # ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
 async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
-    """Pre-warm & return short `/api/tts-cache/{token}.mp3` URL for Twilio <Play> (falls back to <Say> on timeout)."""
+    """Pre-warm & return short `/api/tts-cache/{token}.mp3` URL for Twilio <Play> (4.0s hard cap -> <Say> fallback)."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
         return ""
     clean_text = text[:600]
     try:
-        audio, media_type, _ = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=5.5)
+        audio, media_type, eng = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=4.0)
     except (asyncio.TimeoutError, Exception) as exc:
+        _record_twilio_event({"event": "tts_fallback_say", "lang": lang, "err": repr(exc)[:180]})
         print(f"[TWILIO_TTS_FALLBACK] err={exc!r}", flush=True)
         return ""
     if not audio:
@@ -996,13 +1033,10 @@ async def _build_twilio_twiml_response(call_id: str, request: Request) -> Respon
         )
 
 
-@app.get("/api/twilio/twiml/{call_id}")
-async def twilio_twiml_get(call_id: str, request: Request):
-    return await _build_twilio_twiml_response(call_id, request)
-
-
-@app.post("/api/twilio/twiml/{call_id}")
-async def twilio_twiml_post(call_id: str, request: Request):
+@app.api_route("/api/twilio/twiml/{call_id}", methods=["GET", "POST", "HEAD"])
+async def twilio_twiml(call_id: str, request: Request):
+    if request.method == "HEAD":
+        return Response(content=b"", media_type="text/xml")
     return await _build_twilio_twiml_response(call_id, request)
 
 
@@ -1076,6 +1110,16 @@ async def twilio_gather(call_id: str, request: Request):
 
             action = turn_res.get("tool_action") or {}
             play_url = await _twilio_play_url(base_url, turn_res["reply"], turn_res["language"])
+            _record_twilio_event({
+                "event": "gather_turn",
+                "call_id": call_id,
+                "speech": raw_speech[:100],
+                "conf": conf_str,
+                "backend": turn_res["backend"],
+                "lang": turn_res["language"],
+                "used_play": bool(play_url),
+                "play_url": play_url,
+            })
 
             if action.get("name") == "mark_dnd":
                 await asyncio.to_thread(end_call, call_id)
@@ -1097,6 +1141,7 @@ async def twilio_gather(call_id: str, request: Request):
         play_url = await _twilio_play_url(base_url, prompt, lang)
         return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
     except Exception as exc:
+        _record_twilio_event({"event": "gather_exception", "call_id": call_id, "err": repr(exc)[:220]})
         print(f"[TWILIO_GATHER_ERR] call={call_id} err={exc!r}", flush=True)
         fallback = "माफ़ कीजिए, कुछ तकनीकी दिक्कत आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, there was a brief glitch. Could you please repeat your question?"
         return Response(content=build_gather_twiml(fallback, action_url, language=lang, next_silence=0), media_type="text/xml")

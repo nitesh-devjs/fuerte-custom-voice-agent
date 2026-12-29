@@ -93,6 +93,12 @@ def test_followup_process_no_repeat_faq_and_short_play_token(monkeypatch):
     assert m and len(m.group(1)) <= 90, f"Play URL too long: {r_hi.text}"
     mp3 = client.get(m.group(2))
     assert mp3.status_code == 200 and mp3.headers.get("content-length") == "1203" and mp3.headers.get("accept-ranges") == "bytes"
+    mp3_head = client.head(m.group(2))
+    assert mp3_head.status_code == 200 and mp3_head.headers.get("content-length") == "1203"
+    mp3_rng = client.get(m.group(2), headers={"Range": "bytes=0-99"})
+    assert mp3_rng.status_code == 206 and len(mp3_rng.content) == 100 and mp3_rng.headers.get("content-range") == "bytes 0-99/1203"
+    assert client.head(f"/api/twilio/twiml/{cid}").status_code == 200
+    assert client.get("/api/debug/twilio-events").status_code == 200
 
     # 3. Synthesize crash/timeout falls back gracefully to <Say> (never HTTP 500 "check your URL"!)
     async def _boom_tts(_txt, _lang="en"):
