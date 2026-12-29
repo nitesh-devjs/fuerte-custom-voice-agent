@@ -256,7 +256,7 @@
             <div id="activeMeta" class="sub" style="margin-bottom:8px;">Click <strong>Call Phone</strong> (real mobile via Twilio) or <strong>Chat Only</strong> (browser mic + Indian neural Riya voice) on any lead.</div>
             <div id="errorBanner" class="alert" style="display:none;"></div>
             <div class="chat-box" id="chatBox">
-              <div class="empty">Ready for a 1-click AI call. Try testing random words like "Forecasting" — Riya stays strictly on Fuerte Developers!</div>
+              <div class="empty">Ready for a 1-click AI call! Ask about Fuerte Developers OR any random question — Riya answers naturally in the same Indian voice.</div>
             </div>
             <div class="row-nowrap">
               <input id="turnInput" placeholder="Speak or type what the customer says..." onkeydown="if(event.key==='Enter') sendTurn()" disabled />
@@ -566,7 +566,7 @@ Payload includes: call_id, lead_id, status, duration_sec,
         : `<span class="badge b-warn">LLM: Built-in RAG Synthesizer</span>`;
       document.getElementById('healthBadges').innerHTML = [
         `<span class="badge b-ok">v${esc(h.version || '2.0.0')} · Zero 3rd-Party LLM APIs</span>`,
-        `<span class="badge b-ok">Strict Grounding: ${h.strict_kb_grounding ? 'ON' : 'OFF'}</span>`,
+        `<span class="badge b-ok">${h.strict_kb_grounding ? 'Mode: Strict KB' : 'Mode: Open Q&amp;A + KB'}</span>`,
         `<span class="badge ${twilioConfigured ? 'b-ok' : 'b-warn'}">${twilioConfigured ? `Twilio Ready (${esc(h.twilio_mode)})` : 'Twilio: Add keys in env'}</span>`,
         `<span class="badge b-ok">${esc(ttsBadge)}</span>`,
         `<span class="badge b-info">RAG KB: ${h.rag_kb_chunks} chunks</span>`,

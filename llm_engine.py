@@ -136,6 +136,11 @@ DRIFT_REPLY_RE = re.compile(
     re.IGNORECASE,
 )
 
+PROVIDER_LEAK_RE = re.compile(
+    r"(\bas an ai language model\b|\bi am an ai trained by\b|\bopenai\b|\bgemini\b|\bgroq\b|\bravan\.ai\b)",
+    re.IGNORECASE,
+)
+
 
 def normalize_telephony_stt(raw_speech: str) -> str:
     """Clean common Indian telephony 8kHz STT mishearings using safe word boundaries."""
@@ -404,7 +409,19 @@ class LocalLLMEngine:
             "If the caller's message is garbled, noisy, or unrelated to the Knowledge Base or CRM lead context, "
             "politely ask them to repeat in 1 short sentence and offer to help with services, products, packages, or booking a consultation.\n"
             if strict_grounding
-            else "- Keep answers relevant to the business context.\n"
+            else (
+                "- OPEN SMART Q&A (ANSWER ANY QUESTION): You represent Fuerte Developers, AND if the caller asks ANY random or general question "
+                "(GK, math, science, history, coding, business advice, jokes, 'what is forecasting?', etc.), "
+                "ANSWER it directly, accurately, and naturally in 1 short spoken sentence (max 25 words) — NEVER refuse just because it is not in the KB! "
+                "For live real-time info you cannot access (today's live weather, live cricket scores, current stock price), say briefly in 1 sentence that you don't have live updates right now. "
+                "Never read dry textbook lectures or say 'as an AI language model'. For Fuerte Developers facts/prices, use ONLY the verified KB below.\n"
+            )
+        )
+
+        no_match_hint = (
+            "NO VERIFIED MATCH — politely clarify what the caller wants regarding Fuerte Developers."
+            if strict_grounding
+            else "No specific Fuerte KB entry matched — answer the caller's general/random question accurately and concisely in 1 short sentence without inventing Fuerte Developers prices or policies."
         )
 
         persona_block = f"CUSTOM AGENT INSTRUCTIONS:\n{apply_dynamic_variables(persona, {**lead_context, **(dyn_vars if isinstance(dyn_vars, dict) else {})})}\n\n" if persona else ""
@@ -421,7 +438,7 @@ class LocalLLMEngine:
             f"- CRM Notes: {notes}\n"
             f"{dyn_block + chr(10) if dyn_block else ''}\n"
             "VERIFIED KNOWLEDGE BASE (ONLY SOURCE OF COMPANY FACTS — DO NOT INVENT FACTS):\n"
-            f"{rag_context or 'NO VERIFIED MATCH — politely clarify what the caller wants regarding Fuerte Developers.'}\n\n"
+            f"{rag_context or no_match_hint}\n\n"
             "CONVERSATION RULES (SOUND LIKE A REAL HUMAN ON A PHONE CALL):\n"
             f"{grounding_rule}"
             "- Speak warmly and concisely in 1 to 2 short spoken sentences (MAX 30 words / ~200 characters total — never ramble or list many items). No markdown, bullets, emojis, quotes, or robotic lists.\n"
@@ -744,7 +761,7 @@ class LocalLLMEngine:
             # Retry softer threshold for natural follow-ups so pricing/process/timeline chunks are attached
             hits = self.rag.retrieve(text, top_k=3, min_score=1.4)
 
-        # 8. STRICT DOMAIN GATE: stops "Forecasting typically involves..." and ALL off-topic Wikipedia drift!
+        # 8. STRICT DOMAIN GATE (when enabled) OR smart single-word STT clarification in Open Q&A mode
         if strict_grounding and not hits and not is_allowed_convo and not is_followup:
             return {
                 "reply": _off_topic_redirect(new_lang, assistant_name, company_name),
@@ -753,6 +770,23 @@ class LocalLLMEngine:
                 "rag_sources": [],
                 "tool_action": None,
             }
+
+        stripped_words = re.findall(r"[a-zA-Z\u0900-\u097f0-9]+", text)
+        if not strict_grounding and not hits and not is_allowed_convo and not is_followup and len(stripped_words) == 1 and "?" not in text:
+            word = stripped_words[0]
+            if len(word) >= 4:
+                reply_clarify = (
+                    f"क्या आप '{word}' के बारे में सामान्य जानकारी चाहते हैं या Fuerte Developers के बिज़नेस सॉल्यूशन के संदर्भ में पूछ रहे हैं?"
+                    if new_lang == "hi"
+                    else f"Could you clarify what you'd like to know about {word.lower()} — for example, business context with Fuerte Developers or a quick general meaning?"
+                )
+                return {
+                    "reply": reply_clarify,
+                    "language": new_lang,
+                    "backend": "clarify_guard",
+                    "rag_sources": [],
+                    "tool_action": None,
+                }
 
         # Fast-path clean conversational turns (0ms, zero risk of drift)
         if not hits and is_allowed_convo:
@@ -793,10 +827,15 @@ class LocalLLMEngine:
         if not reply_text:
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent)
 
-        # 9. Post-LLM drift filter (belt + suspenders)
+        # 9. Post-LLM drift / provider-leak filter (never block genuine random Q&A when open mode is active!)
         if strict_grounding and DRIFT_REPLY_RE.search(reply_text):
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent) if hits else _off_topic_redirect(new_lang, assistant_name, company_name)
             used_backend = "drift_guard"
+        elif not strict_grounding and PROVIDER_LEAK_RE.search(reply_text):
+            reply_text = re.sub(PROVIDER_LEAK_RE, "", reply_text).strip(" ,.;:-")
+            if not reply_text:
+                reply_text = _off_topic_redirect(new_lang, assistant_name, company_name)
+            used_backend = "leak_sanitized"
 
         reply_text = _trim_incomplete_tail(re.sub(r"[*_`]", "", reply_text).strip())
 

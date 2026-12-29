@@ -154,26 +154,30 @@ def _fetch_self_hosted_tts(text: str, language: str) -> Optional[Tuple[bytes, st
 async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
     if not _HAS_EDGE_TTS or edge_tts is None:
         return None
+    # Keep Riya's exact Indian female persona on retries (never switch to male Madhur or US Aria mid-call!)
     voices = (
-        [config.EDGE_TTS_VOICE_HI, "hi-IN-SwaraNeural", "hi-IN-MadhurNeural"]
+        [config.EDGE_TTS_VOICE_HI, "hi-IN-SwaraNeural", config.EDGE_TTS_VOICE_HI]
         if language == "hi"
-        else [config.EDGE_TTS_VOICE_EN, "en-IN-NeerjaNeural", "en-US-AriaNeural"]
+        else [config.EDGE_TTS_VOICE_EN, "en-IN-NeerjaNeural", config.EDGE_TTS_VOICE_EN]
     )
-    seen = set()
-    for voice in voices:
-        if not voice or voice in seen:
+    for idx, voice in enumerate(voices):
+        if not voice:
             continue
-        seen.add(voice)
         try:
-            buf = io.BytesIO()
-            comm = edge_tts.Communicate(text=text, voice=voice, rate="+8%")
-            async for chunk in comm.stream():
-                if chunk.get("type") == "audio" and chunk.get("data"):
-                    buf.write(chunk["data"])
-            data = buf.getvalue()
+            async def _fetch_once(v: str) -> bytes:
+                buf = io.BytesIO()
+                comm = edge_tts.Communicate(text=text, voice=v, rate="+8%")
+                async for chunk in comm.stream():
+                    if chunk.get("type") == "audio" and chunk.get("data"):
+                        buf.write(chunk["data"])
+                return buf.getvalue()
+
+            data = await asyncio.wait_for(_fetch_once(voice), timeout=4.2)
             if data and len(data) > 200:
                 return data
         except Exception:
+            if idx < len(voices) - 1:
+                await asyncio.sleep(0.15)
             continue
     return None
 

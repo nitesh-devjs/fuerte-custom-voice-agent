@@ -37,7 +37,7 @@ DEFAULT_AGENT = {
     "voice_en": "en-IN-NeerjaExpressiveNeural",
     "voice_hi": "hi-IN-SwaraNeural",
     "transfer_phone": "",
-    "strict_grounding": 1,
+    "strict_grounding": 0,
     "record_calls": 0,
     "max_duration_sec": 600,
     "webhook_url": "",

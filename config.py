@@ -68,7 +68,7 @@ PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")  # e.g. https://x
 TWILIO_MODE = os.getenv("TWILIO_MODE", "gather").lower()  # gather (Trial-safe) | stream (Paid Twilio)
 
 # Ravan.ai-style guardrails & campaign window (IST)
-STRICT_KB_GROUNDING = os.getenv("STRICT_KB_GROUNDING", "true").lower() == "true"
+STRICT_KB_GROUNDING = os.getenv("STRICT_KB_GROUNDING", "false").lower() == "true"
 MIN_STT_CONFIDENCE = float(os.getenv("MIN_STT_CONFIDENCE", "0.42"))
 CAMPAIGN_WINDOW_START_HOUR = int(os.getenv("CAMPAIGN_WINDOW_START_HOUR", "9"))
 CAMPAIGN_WINDOW_END_HOUR = int(os.getenv("CAMPAIGN_WINDOW_END_HOUR", "21"))

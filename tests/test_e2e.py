@@ -50,7 +50,7 @@ def test_health_zero_third_party():
     d = r.json()
     assert d["ok"] is True
     assert d["third_party_llm_apis"] is False
-    assert d["strict_kb_grounding"] is True
+    assert d["strict_kb_grounding"] is False
     assert "twilio_configured" in d
     assert d["rag_kb_chunks"] >= 20
     assert agent_app.config.TTS_TWILIO_PLAY is True
@@ -188,9 +188,16 @@ def test_rag_retrieval_accuracy():
 
 
 def test_strict_grounding_blocks_forecasting_and_offtopic():
-    c_resp = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"})
-    assert c_resp.status_code == 200
-    cid = c_resp.json()["call_id"]
+    # 1. Explicit strict-mode agent still blocks off-topic & Wikipedia drift
+    ag = client.post("/api/v1/agents", json={
+        "agent_id": "strict_agent_test",
+        "name": "Strict Agent",
+        "strict_grounding": True,
+    })
+    assert ag.status_code == 200
+    c_strict = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001", "agent_id": "strict_agent_test"})
+    assert c_strict.status_code == 200
+    cid = c_strict.json()["call_id"]
 
     adversarial_inputs = [
         "Forecasting",
@@ -209,6 +216,20 @@ def test_strict_grounding_blocks_forecasting_and_offtopic():
         assert data["backend"] in {"domain_guard", "drift_guard"}, f"Expected domain_guard for {text!r}, got {data['backend']}"
         assert not any(b in low for b in banned), f"Off-topic drift leaked for {text!r}: {data['reply']}"
         assert "fuerte" in low, f"Expected redirect back to Fuerte for {text!r}: {data['reply']}"
+
+    client.delete("/api/v1/agents/strict_agent_test")
+
+    # 2. Default Open Q&A agent: bare 1-word "Forecasting" clarifies politely; full random questions reach LLM (never domain_guard!)
+    c_open = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"})
+    assert c_open.status_code == 200
+    open_cid = c_open.json()["call_id"]
+    t_bare = client.post(f"/api/crm/call-lead/{open_cid}/turn", json={"text": "Forecasting"}).json()
+    assert t_bare["backend"] == "clarify_guard" and "typically involves" not in t_bare["reply"].lower() and "fuerte" in t_bare["reply"].lower()
+
+    for rq in ["What is forecasting?", "What is 25 plus 35?", "Explain photosynthesis in simple words", "Tell me a short joke"]:
+        tr = client.post(f"/api/crm/call-lead/{open_cid}/turn", json={"text": rq}).json()
+        assert tr["backend"] != "domain_guard", f"Open Q&A wrongly blocked {rq!r}: {tr}"
+        assert "openai" not in tr["reply"].lower() and "gemini" not in tr["reply"].lower() and "groq" not in tr["reply"].lower()
 
 
 def test_one_click_crm_call_lifecycle_and_webhook():
