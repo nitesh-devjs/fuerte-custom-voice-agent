@@ -301,6 +301,21 @@ OVERVIEW_EXCLUDE_RE = re.compile(
     re.IGNORECASE,
 )
 
+OFFICES_FAST_RE = re.compile(
+    r"\b(office|offices|branch|branches|address|location|locations|head\s*office|headquarters|hq|rajkot|gurugram|gurgaon|delhi|dubai|canada|where are you|kahan|located)\b",
+    re.IGNORECASE,
+)
+
+CONTACT_FAST_RE = re.compile(
+    r"\b(contact|email|mail|phone number|your number|office number|helpline|reach you|reach fuerte|sampark|call you)\b",
+    re.IGNORECASE,
+)
+
+HOURS_FAST_RE = re.compile(
+    r"\b(office hours|working hours|your hours|your timing|your timings|open on|open today|saturday|hr policy|office timing|office open|kab khulta)\b",
+    re.IGNORECASE,
+)
+
 
 def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]:
     """Return instant natural spoken reply for clean direct FAQ queries (skips ~750ms LLM call)."""
@@ -311,6 +326,12 @@ def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]
     if top_id == "leadership" and not LEADERSHIP_FAST_RE.search(text):
         return None
     if top_id == "overview" and OVERVIEW_EXCLUDE_RE.search(text):
+        return None
+    if top_id == "offices_global" and not OFFICES_FAST_RE.search(text):
+        return None
+    if top_id == "contact_info" and not CONTACT_FAST_RE.search(text):
+        return None
+    if top_id == "working_hours_hr" and not HOURS_FAST_RE.search(text):
         return None
     if top_id in FAST_FAQ_REPLIES and top_score >= 4.0:
         lang = "hi" if language == "hi" else "en"

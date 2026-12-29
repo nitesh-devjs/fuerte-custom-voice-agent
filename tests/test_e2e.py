@@ -226,9 +226,9 @@ def test_strict_grounding_blocks_forecasting_and_offtopic():
     t_bare = client.post(f"/api/crm/call-lead/{open_cid}/turn", json={"text": "Forecasting"}).json()
     assert t_bare["backend"] == "clarify_guard" and "typically involves" not in t_bare["reply"].lower() and "fuerte" in t_bare["reply"].lower()
 
-    for rq in ["What is forecasting?", "What is 25 plus 35?", "Explain photosynthesis in simple words", "Tell me a short joke"]:
+    for rq in ["Who is the Prime Minister of India?", "What is the capital of India?", "How many hours in a day?", "Who invented the telephone?", "What is forecasting?", "What is 25 plus 35?", "Explain photosynthesis in simple words", "Tell me a short joke"]:
         tr = client.post(f"/api/crm/call-lead/{open_cid}/turn", json={"text": rq}).json()
-        assert tr["backend"] != "domain_guard", f"Open Q&A wrongly blocked {rq!r}: {tr}"
+        assert tr["backend"] not in {"domain_guard", "faq_fast_path"}, f"Open Q&A wrongly routed/hijacked {rq!r}: {tr}"
         assert "openai" not in tr["reply"].lower() and "gemini" not in tr["reply"].lower() and "groq" not in tr["reply"].lower()
 
 
