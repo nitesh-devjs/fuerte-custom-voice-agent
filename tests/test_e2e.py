@@ -53,6 +53,8 @@ def test_health_zero_third_party():
     assert d["strict_kb_grounding"] is True
     assert "twilio_configured" in d
     assert d["rag_kb_chunks"] >= 20
+    assert agent_app.config.TTS_TWILIO_PLAY is True
+    assert agent_app.config.CF_TTS_ENABLED is False
 
 
 def test_pages_and_swagger_docs():

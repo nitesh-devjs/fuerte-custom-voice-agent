@@ -453,6 +453,8 @@ def _create_call_internal(body: CallLeadRequest, request: Request, background_ta
         twilio_info = tw_res
         twilio_call_sids[call_doc["call_id"]] = tw_res["call_sid"]
         sip_status = f"twilio_queued:{tw_res['call_sid']}"
+        if background_tasks is not None:
+            background_tasks.add_task(prewarm_phrase, greeting, start_lang)
     elif body.channel == "asterisk-sip":
         sip_status = "ready_for_asterisk_originate"
     else:
@@ -918,12 +920,14 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
 # ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
 async def _twilio_play_url(base_url: str, text: str, lang: str) -> str:
+    """Pre-warm & return exact same Indian Neerja/Swara edge-tts MP3 URL for Twilio <Play> (falls back to <Say>)."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
         return ""
-    audio, _, _ = await synthesize_neural_audio(text, lang)
+    clean_text = text[:600]
+    audio, _, _ = await synthesize_neural_audio(clean_text, lang)
     if not audio:
         return ""
-    qs = urllib.parse.urlencode({"lang": "hi" if lang == "hi" else "en", "text": text[:600]})
+    qs = urllib.parse.urlencode({"lang": "hi" if lang == "hi" else "en", "text": clean_text})
     return f"{base_url}/api/tts?{qs}"
 
 
