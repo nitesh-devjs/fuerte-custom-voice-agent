@@ -1,0 +1,32 @@
+name: Keep Render Awake 24/7
+
+on:
+  schedule:
+    # Ping every 5 minutes so Render Free Tier never sleeps (15 min idle limit)
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping Render /api/ping and /api/health
+        run: |
+          set -e
+          for attempt in 1 2; do
+            code=$(curl -sS -o /tmp/ping.json -w "%{http_code}" --max-time 55 "https://fuerte-custom-voice-agent.onrender.com/api/ping" || echo "000")
+            echo "Attempt $attempt /api/ping -> HTTP $code $(cat /tmp/ping.json 2>/dev/null || true)"
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$code" = "200"
+          hcode=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 25 "https://fuerte-custom-voice-agent.onrender.com/api/health" || echo "000")
+          echo "/api/health -> HTTP $hcode"
+          test "$hcode" = "200"
+          cat /tmp/health.json
