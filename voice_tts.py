@@ -289,17 +289,42 @@ async def synthesize_neural_audio(text: str, language: str = "en") -> Tuple[Opti
     return None, "", "unavailable"
 
 
+FILLER_PHRASES: Dict[str, Tuple[str, str]] = {
+    "en": ("One moment please.", "Still checking, just a second."),
+    "hi": ("एक मिनट रुकिए।", "बस एक सेकंड और।"),
+}
+
+
+def get_cached_audio_token(text: str, language: str = "en") -> Optional[str]:
+    """Return existing short token immediately (0ms) if already synthesized in RAM or /tmp."""
+    lang = "hi" if language == "hi" else "en"
+    token = hashlib.sha256(f"{lang}|{text}".encode("utf-8")).hexdigest()[:16]
+    return token if get_audio_token(token) is not None else None
+
+
 async def prewarm_phrase(text: str, language: str = "en") -> None:
-    """Pre-synthesize and cache common phrases in background for instant 0ms playback."""
+    """Pre-synthesize and cache common phrases (plus short MP3 token) for instant 0ms playback."""
     try:
-        await synthesize_neural_audio(text, language)
+        audio, media_type, _eng = await synthesize_neural_audio(text, language)
+        if audio:
+            store_audio_token(text, language, audio, media_type or "audio/mpeg")
     except Exception:
         pass
 
 
 async def prewarm_common_phrases() -> None:
-    """Pre-synthesize EN + HI Riya FAQ & greeting phrases so playback is ~0.3s (7x faster!)."""
+    """Pre-synthesize EN + HI Riya fillers, greetings, hangup & FAQ phrases so Twilio playback is ~0ms."""
     phrases = [
+        (FILLER_PHRASES["en"][0], "en"),
+        (FILLER_PHRASES["en"][1], "en"),
+        (FILLER_PHRASES["hi"][0], "hi"),
+        (FILLER_PHRASES["hi"][1], "hi"),
+        ("Thank you for speaking with Fuerte Developers. Have a great day!", "en"),
+        ("Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!", "hi"),
+        ("Yes, I'm listening. Please go ahead.", "en"),
+        ("जी, मैं सुन रही हूँ, बताइए?", "hi"),
+        ("Sorry, your voice wasn't clear. Could you please repeat your question?", "en"),
+        ("माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।", "hi"),
         ("Hello Rahul Sharma, this is Riya from Fuerte Developers calling about Billing Sphere POS. How can I help you today?", "en"),
         ("Yes, I can hear you clearly! Go ahead — how can I help you today?", "en"),
         ("Thank you for speaking with Fuerte Developers! Have a great day!", "en"),

@@ -583,15 +583,20 @@ class LocalLLMEngine:
             self._mark_llm_unreachable(30.0)
             return None
 
-    def _call_cloudflare_ai(self, messages: List[Dict], max_tokens: int = 180) -> Optional[str]:
-        """24/7 free-tier open-weight backup (tries fast model first, auto-falls back to standard model)."""
+    def _call_cloudflare_ai(self, messages: List[Dict], max_tokens: int = 180, budget_sec: float = 6.2) -> Optional[str]:
+        """24/7 free-tier open-weight backend (strict wall-clock budget so Twilio never times out)."""
         if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
             return None
         models = [config.CF_AI_MODEL]
         fb = getattr(config, "CF_AI_FALLBACK_MODEL", "@cf/meta/llama-3.1-8b-instruct")
         if fb and fb not in models:
             models.append(fb)
-        for model in models:
+        t0 = time.monotonic()
+        for idx, model in enumerate(models):
+            remaining = budget_sec - (time.monotonic() - t0)
+            if idx > 0 and remaining < 1.8:
+                break
+            req_timeout = max(1.8, min(3.6 if idx == 0 else 2.6, remaining))
             url = f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}/ai/run/{model}"
             payload = json.dumps({
                 "messages": messages,
@@ -608,7 +613,7 @@ class LocalLLMEngine:
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=4.5) as resp:
+                with urllib.request.urlopen(req, timeout=req_timeout) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     txt = ((data.get("result") or {}).get("response") or "").strip()
                     if txt:
@@ -630,6 +635,7 @@ class LocalLLMEngine:
             txt = self._call_cloudflare_ai(messages, max_tokens=max_tokens)
             if txt:
                 return txt, f"cloudflare:{config.CF_AI_MODEL}"
+            return None, "local_rag_synthesizer"
 
         if config.CF_ACCOUNT_ID and config.CF_API_TOKEN:
             txt = self._call_cloudflare_ai(messages, max_tokens=max_tokens)

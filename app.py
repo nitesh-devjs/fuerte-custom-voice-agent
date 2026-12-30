@@ -14,9 +14,12 @@ Implements full Ravan.ai (Agni)-class voice calling capabilities tailored for Fu
 
 import asyncio
 import json
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,6 +38,7 @@ from rag_engine import LocalRAGEngine, fetch_url_text, is_safe_public_url
 from twilio_bridge import (
     build_gather_twiml,
     build_hangup_twiml,
+    build_redirect_twiml,
     build_stream_twiml,
     build_transfer_twiml,
     fetch_twilio_call_status,
@@ -44,7 +48,9 @@ from twilio_bridge import (
 )
 from voice_pipeline import SelfHostedVoicePipeline
 from voice_tts import (
+    FILLER_PHRASES,
     get_audio_token,
+    get_cached_audio_token,
     prewarm_common_phrases,
     prewarm_phrase,
     store_audio_token,
@@ -65,6 +71,17 @@ audiosocket_server = AudioSocketServer(voice_pipeline, llm_engine, crm_store)
 mock_crm_inbox: List[Dict] = []
 twilio_call_sids: Dict[str, str] = {}
 twilio_debug_events: List[Dict] = []
+_TURN_JOBS: Dict[str, Dict[str, Any]] = {}
+TWILIO_DIRECT_WAIT_SEC = 4.6
+TWILIO_POLL_WAIT_SEC = 4.6
+TWILIO_MAX_POLL_RETRIES = 2
+
+
+def _prune_turn_jobs() -> None:
+    now = time.monotonic()
+    stale = [jid for jid, info in _TURN_JOBS.items() if now - info.get("created_at", now) > 120.0]
+    for jid in stale:
+        _TURN_JOBS.pop(jid, None)
 
 
 def _record_twilio_event(ev: Dict) -> None:
@@ -499,6 +516,12 @@ def _create_call_internal(body: CallLeadRequest, request: Request, background_ta
 @app.get("/crm-demo", include_in_schema=False)
 def serve_crm_demo():
     return FileResponse(STATIC_DIR / "crm-demo.html")
+
+
+@app.get("/api/ping", include_in_schema=False)
+def ping():
+    """Ultra-lightweight keep-alive ping (<2ms) for uptime monitors on Render Free Tier."""
+    return {"ok": True}
 
 
 @app.get("/api/health")
@@ -983,14 +1006,14 @@ async def ws_voice_call(ws: WebSocket, call_id: str):
 
 # ── Twilio Voice Webhooks ────────────────────────────────────────────────────
 
-async def _twilio_play_meta(base_url: str, text: str, lang: str, call_id: str = "") -> tuple[str, int]:
-    """Pre-warm & return (short `/api/tts-cache/{token}.mp3` URL, tts_ms) for Twilio <Play> (9.0s cap -> <Say> fallback)."""
+async def _twilio_play_meta(base_url: str, text: str, lang: str, call_id: str = "", timeout_sec: float = 9.0) -> tuple[str, int]:
+    """Pre-warm & return (short `/api/tts-cache/{token}.mp3` URL, tts_ms) for Twilio <Play>."""
     if not (config.TTS_TWILIO_PLAY and base_url.startswith("https://") and text):
         return "", 0
     clean_text = text[:600]
     t0 = asyncio.get_running_loop().time()
     try:
-        audio, media_type, eng = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=9.0)
+        audio, media_type, eng = await asyncio.wait_for(synthesize_neural_audio(clean_text, lang), timeout=timeout_sec)
     except (asyncio.TimeoutError, Exception) as exc:
         tts_ms = int((asyncio.get_running_loop().time() - t0) * 1000)
         _record_twilio_event({
@@ -1010,12 +1033,113 @@ async def _twilio_play_meta(base_url: str, text: str, lang: str, call_id: str = 
     return f"{base_url}/api/tts-cache/{token}.mp3", tts_ms
 
 
-async def _twilio_play_url(base_url: str, text: str, lang: str, call_id: str = "") -> str:
-    url, _ = await _twilio_play_meta(base_url, text, lang, call_id=call_id)
+async def _twilio_play_url(base_url: str, text: str, lang: str, call_id: str = "", timeout_sec: float = 4.2) -> str:
+    url, _ = await _twilio_play_meta(base_url, text, lang, call_id=call_id, timeout_sec=timeout_sec)
     return url
 
 
-async def _build_twilio_twiml_response(call_id: str, request: Request) -> Response:
+def _cached_filler_response(base_url: str, job_id: str, lang: str, attempt: int) -> Response:
+    """Instant (<10ms) same-voice Riya filler + <Redirect> poll — keeps every Twilio webhook <5s!"""
+    norm_lang = "hi" if lang == "hi" else "en"
+    pair = FILLER_PHRASES[norm_lang]
+    phrase = pair[0] if attempt <= 0 else pair[1]
+    token = get_cached_audio_token(phrase, norm_lang)
+    play_url = f"{base_url}/api/tts-cache/{token}.mp3" if token and base_url.startswith("https://") else ""
+    redirect_url = f"{base_url}/api/twilio/poll/{job_id}?attempt={attempt + 1}"
+    return Response(content=build_redirect_twiml(redirect_url, play_url=play_url, pause_sec=1), media_type="text/xml")
+
+
+async def _run_greeting_job(call_id: str, base_url: str, action_url: str, greeting: str, lang: str) -> Dict[str, Any]:
+    play_url, tts_ms = await _twilio_play_meta(base_url, greeting, lang, call_id=call_id, timeout_sec=11.0)
+    xml = build_gather_twiml(greeting, action_url, language=lang, next_silence=1, play_url=play_url)
+    return {"xml": xml, "end_call": False, "tts_ms": tts_ms, "used_play": bool(play_url), "lang": lang}
+
+
+async def _run_gather_turn_job(call_id: str, cleaned: str, raw_speech: str, conf_str: str, base_url: str, action_url: str) -> Dict[str, Any]:
+    t0 = time.monotonic()
+    turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
+    print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
+    action = turn_res.get("tool_action") or {}
+    play_url, tts_ms = await _twilio_play_meta(base_url, turn_res["reply"], turn_res["language"], call_id=call_id, timeout_sec=11.0)
+    total_ms = int((time.monotonic() - t0) * 1000)
+    _record_twilio_event({
+        "event": "gather_turn",
+        "call_id": call_id,
+        "speech": raw_speech[:100],
+        "conf": conf_str,
+        "backend": turn_res["backend"],
+        "lang": turn_res["language"],
+        "total_ms": total_ms,
+        "tts_ms": tts_ms,
+        "text_len": len(turn_res["reply"]),
+        "used_play": bool(play_url),
+        "play_url": play_url,
+    })
+    should_end = False
+    if action.get("name") == "mark_dnd":
+        should_end = True
+        xml = build_hangup_twiml(turn_res["reply"], language=turn_res["language"], play_url=play_url)
+    elif action.get("name") == "transfer_call" and action.get("transfer_phone"):
+        should_end = True
+        xml = build_transfer_twiml(turn_res["reply"], action["transfer_phone"], language=turn_res["language"], play_url=play_url)
+    else:
+        xml = build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url)
+    return {"xml": xml, "end_call": should_end, "tts_ms": tts_ms, "used_play": bool(play_url), "lang": turn_res["language"]}
+
+
+def _start_turn_job(coro_fn, call_id: str, lang: str, action_url: str) -> tuple[str, Dict[str, Any]]:
+    """Run turn/greeting coroutine in a loop-independent daemon thread so poll works across any event loop."""
+    _prune_turn_jobs()
+    job_id = uuid.uuid4().hex[:12]
+    done_ev = threading.Event()
+    info: Dict[str, Any] = {
+        "done_ev": done_ev,
+        "result": None,
+        "error": None,
+        "call_id": call_id,
+        "lang": lang,
+        "action_url": action_url,
+        "created_at": time.monotonic(),
+    }
+    _TURN_JOBS[job_id] = info
+
+    def _worker() -> None:
+        try:
+            info["result"] = asyncio.run(coro_fn())
+        except Exception as exc:
+            info["error"] = exc
+        finally:
+            done_ev.set()
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return job_id, info
+
+
+async def _await_job_or_filler(
+    job_id: str,
+    info: Dict[str, Any],
+    call_id: str,
+    base_url: str,
+    action_url: str,
+    lang: str,
+    background_tasks: BackgroundTasks,
+    wait_sec: float = TWILIO_DIRECT_WAIT_SEC,
+    attempt: int = 0,
+) -> Response:
+    finished = await asyncio.to_thread(info["done_ev"].wait, wait_sec)
+    if finished:
+        _TURN_JOBS.pop(job_id, None)
+        if info.get("error") is not None:
+            raise info["error"]
+        res = info["result"]
+        if res.get("end_call"):
+            background_tasks.add_task(end_call, call_id)
+        return Response(content=res["xml"], media_type="text/xml")
+    _record_twilio_event({"event": "poll_redirect", "call_id": call_id, "job_id": job_id, "attempt": attempt, "lang": lang})
+    return _cached_filler_response(base_url, job_id, lang, attempt=attempt)
+
+
+async def _build_twilio_twiml_response(call_id: str, request: Request, background_tasks: BackgroundTasks) -> Response:
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     try:
         call_doc = crm_store.get_call(call_id)
@@ -1035,11 +1159,16 @@ async def _build_twilio_twiml_response(call_id: str, request: Request) -> Respon
         if mode == "stream":
             wss_base = base_url.replace("https://", "wss://").replace("http://", "ws://")
             xml = build_stream_twiml(f"{wss_base}/ws/twilio-stream/{call_id}", call_id)
-        else:
-            action_url = f"{base_url}/api/twilio/gather/{call_id}"
-            play_url = await _twilio_play_url(base_url, greeting, lang)
-            xml = build_gather_twiml(greeting, action_url, language=lang, next_silence=1, play_url=play_url)
-        return Response(content=xml, media_type="text/xml")
+            return Response(content=xml, media_type="text/xml")
+
+        action_url = f"{base_url}/api/twilio/gather/{call_id}"
+        job_id, info = _start_turn_job(
+            lambda: _run_greeting_job(call_id, base_url, action_url, greeting, lang),
+            call_id,
+            lang,
+            action_url,
+        )
+        return await _await_job_or_filler(job_id, info, call_id, base_url, action_url, lang, background_tasks, wait_sec=TWILIO_DIRECT_WAIT_SEC, attempt=0)
     except Exception as exc:
         print(f"[TWILIO_TWIML_ERR] call={call_id} err={exc!r}", flush=True)
         action_url = f"{base_url}/api/twilio/gather/{call_id}"
@@ -1052,15 +1181,54 @@ async def _build_twilio_twiml_response(call_id: str, request: Request) -> Respon
 @app.post("/api/twilio/twiml/{call_id}")
 @app.get("/api/twilio/twiml/{call_id}", include_in_schema=False)
 @app.head("/api/twilio/twiml/{call_id}", include_in_schema=False)
-async def twilio_twiml(call_id: str, request: Request):
+async def twilio_twiml(call_id: str, request: Request, background_tasks: BackgroundTasks):
     if request.method == "HEAD":
         return Response(content=b"", media_type="text/xml")
-    return await _build_twilio_twiml_response(call_id, request)
+    return await _build_twilio_twiml_response(call_id, request, background_tasks)
+
+
+@app.post("/api/twilio/poll/{job_id}")
+@app.get("/api/twilio/poll/{job_id}", include_in_schema=False)
+async def twilio_poll(job_id: str, request: Request, background_tasks: BackgroundTasks):
+    """Continue a slow turn (>4.6s) without ever hitting Twilio's 15s HTTP webhook timeout or changing voice."""
+    base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
+    try:
+        attempt = max(1, int(request.query_params.get("attempt") or 1))
+    except ValueError:
+        attempt = 1
+    info = _TURN_JOBS.get(job_id)
+    if not info:
+        fallback_action = f"{base_url}/api/twilio/gather/recovered_{uuid.uuid4().hex[:8]}"
+        return Response(content=build_gather_twiml("Sorry, I missed that. Could you please repeat your question?", fallback_action, language="en", next_silence=0), media_type="text/xml")
+
+    call_id = info["call_id"]
+    lang = info.get("lang") or "en"
+    action_url = info["action_url"]
+    try:
+        finished = await asyncio.to_thread(info["done_ev"].wait, TWILIO_POLL_WAIT_SEC)
+        if finished:
+            _TURN_JOBS.pop(job_id, None)
+            if info.get("error") is not None:
+                raise info["error"]
+            res = info["result"]
+            if res.get("end_call"):
+                background_tasks.add_task(end_call, call_id)
+            return Response(content=res["xml"], media_type="text/xml")
+        if attempt < TWILIO_MAX_POLL_RETRIES:
+            return _cached_filler_response(base_url, job_id, lang, attempt=attempt)
+        _TURN_JOBS.pop(job_id, None)
+        msg = "माफ़ कीजिए, जवाब में थोड़ा समय लग गया। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, that took a little too long. Could you please ask your question again?"
+        return Response(content=build_gather_twiml(msg, action_url, language=lang, next_silence=0), media_type="text/xml")
+    except Exception as exc:
+        _TURN_JOBS.pop(job_id, None)
+        _record_twilio_event({"event": "poll_exception", "call_id": call_id, "job_id": job_id, "err": repr(exc)[:220]})
+        msg = "माफ़ कीजिए, कुछ तकनीकी दिक्कत आई। कृपया अपना सवाल दोहराइए।" if lang == "hi" else "Sorry, there was a brief glitch. Could you please repeat your question?"
+        return Response(content=build_gather_twiml(msg, action_url, language=lang, next_silence=0), media_type="text/xml")
 
 
 @app.post("/api/twilio/gather/{call_id}")
-async def twilio_gather(call_id: str, request: Request):
-    """Handle caller speech/DTMF turn on Twilio Gather with global fail-safe TwiML recovery."""
+async def twilio_gather(call_id: str, request: Request, background_tasks: BackgroundTasks):
+    """Handle caller speech/DTMF turn on Twilio Gather (<5s guaranteed response, non-blocking end_call)."""
     base_url = config.PUBLIC_BASE_URL or str(request.base_url).rstrip("/")
     action_url = f"{base_url}/api/twilio/gather/{call_id}"
     lang = "en"
@@ -1077,7 +1245,15 @@ async def twilio_gather(call_id: str, request: Request):
 
         call_doc = crm_store.get_call(call_id)
         if not call_doc:
-            return Response(content=build_hangup_twiml("Sorry, this call session could not be found."), media_type="text/xml")
+            # Recover seamlessly if Render Free Tier recycled mid-call (NEVER hang up on caller!)
+            call_doc = crm_store.create_call({
+                "call_id": call_id,
+                "phone": "Twilio-Recovered",
+                "name": "Caller",
+                "channel": "twilio",
+                "engine": "self-hosted-local",
+                "language": config.DEFAULT_LANGUAGE,
+            })
 
         agent_cfg = crm_store.get_agent(call_doc.get("agent_id") or "")
         lang = call_doc.get("language") or "en"
@@ -1086,28 +1262,28 @@ async def twilio_gather(call_id: str, request: Request):
             if digits == "2":
                 crm_store.update_call(call_id, language="hi")
                 msg = "हिंदी भाषा चुन ली गई है। बताइए मैं क्या मदद कर सकती हूँ?"
-                play_url = await _twilio_play_url(base_url, msg, "hi")
+                play_url = await _twilio_play_url(base_url, msg, "hi", call_id=call_id, timeout_sec=4.0)
                 return Response(content=build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url), media_type="text/xml")
             if digits == "1":
                 crm_store.update_call(call_id, language="en")
                 msg = "Switched to English. How can I assist you?"
-                play_url = await _twilio_play_url(base_url, msg, "en")
+                play_url = await _twilio_play_url(base_url, msg, "en", call_id=call_id, timeout_sec=4.0)
                 return Response(content=build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url), media_type="text/xml")
             if digits == "0":
                 xfer = (agent_cfg.get("transfer_phone") or config.TRANSFER_PHONE_NUMBER or "").strip()
-                await asyncio.to_thread(end_call, call_id)
+                background_tasks.add_task(end_call, call_id)
                 if xfer:
                     msg = "हमारी सीनियर टीम से अभी कनेक्ट कर रही हूँ।" if lang == "hi" else "Connecting you to our senior team right now."
-                    play_url = await _twilio_play_url(base_url, msg, lang)
+                    play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
                     return Response(content=build_transfer_twiml(msg, xfer, language=lang, play_url=play_url), media_type="text/xml")
                 msg = "हमारी सीनियर टीम जल्द ही आपसे संपर्क करेगी। धन्यवाद!" if lang == "hi" else "Our senior team will call you back shortly. Thank you!"
-                play_url = await _twilio_play_url(base_url, msg, lang)
+                play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
                 return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         if raw_speech and HANGUP_RE.search(raw_speech):
-            await asyncio.to_thread(end_call, call_id)
+            background_tasks.add_task(end_call, call_id)
             msg = "Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!" if lang == "hi" else "Thank you for speaking with Fuerte Developers. Have a great day!"
-            play_url = await _twilio_play_url(base_url, msg, lang)
+            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         if raw_speech:
@@ -1120,45 +1296,25 @@ async def twilio_gather(call_id: str, request: Request):
                     conf = 1.0
                 if conf < config.MIN_STT_CONFIDENCE and not rag_engine.retrieve(cleaned, top_k=1) and not (GREETING_RE.search(cleaned) or ACK_RE.search(cleaned) or GOODBYE_TURN_RE.search(cleaned)):
                     prompt = "माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, your voice wasn't clear. Could you please repeat your question?"
-                    play_url = await _twilio_play_url(base_url, prompt, lang)
+                    play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.8)
                     return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
 
-            turn_res = await asyncio.to_thread(call_turn, call_id, CallTurnRequest(text=cleaned))
-            print(f"[TWILIO_REPLY] call={call_id} lang={turn_res['language']} backend={turn_res['backend']} kb={turn_res['rag_sources']} reply={turn_res['reply'][:100]!r}", flush=True)
-
-            action = turn_res.get("tool_action") or {}
-            play_url, tts_ms = await _twilio_play_meta(base_url, turn_res["reply"], turn_res["language"], call_id=call_id)
-            _record_twilio_event({
-                "event": "gather_turn",
-                "call_id": call_id,
-                "speech": raw_speech[:100],
-                "conf": conf_str,
-                "backend": turn_res["backend"],
-                "lang": turn_res["language"],
-                "tts_ms": tts_ms,
-                "text_len": len(turn_res["reply"]),
-                "used_play": bool(play_url),
-                "play_url": play_url,
-            })
-
-            if action.get("name") == "mark_dnd":
-                await asyncio.to_thread(end_call, call_id)
-                return Response(content=build_hangup_twiml(turn_res["reply"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
-
-            if action.get("name") == "transfer_call" and action.get("transfer_phone"):
-                await asyncio.to_thread(end_call, call_id)
-                return Response(content=build_transfer_twiml(turn_res["reply"], action["transfer_phone"], language=turn_res["language"], play_url=play_url), media_type="text/xml")
-
-            return Response(content=build_gather_twiml(turn_res["reply"], action_url, language=turn_res["language"], next_silence=0, play_url=play_url), media_type="text/xml")
+            job_id, info = _start_turn_job(
+                lambda: _run_gather_turn_job(call_id, cleaned, raw_speech, conf_str, base_url, action_url),
+                call_id,
+                lang,
+                action_url,
+            )
+            return await _await_job_or_filler(job_id, info, call_id, base_url, action_url, lang, background_tasks, wait_sec=TWILIO_DIRECT_WAIT_SEC, attempt=0)
 
         if silence >= 3:
-            await asyncio.to_thread(end_call, call_id)
+            background_tasks.add_task(end_call, call_id)
             msg = "लगता है आप व्यस्त हैं। हम बाद में कॉल करेंगे, धन्यवाद!" if lang == "hi" else "It seems you may be busy right now. We will follow up later. Thank you!"
-            play_url = await _twilio_play_url(base_url, msg, lang)
+            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         prompt = "जी, मैं सुन रही हूँ, बताइए?" if lang == "hi" else "Yes, I'm listening. Please go ahead."
-        play_url = await _twilio_play_url(base_url, prompt, lang)
+        play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.8)
         return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
     except Exception as exc:
         _record_twilio_event({"event": "gather_exception", "call_id": call_id, "err": repr(exc)[:220]})

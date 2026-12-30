@@ -74,12 +74,10 @@ def pcm16_to_mulaw(pcm_bytes: bytes) -> bytes:
 
 
 TWILIO_SPEECH_HINTS = (
-    "yes, haan, ha, no, nahi, ok, Fuerte Developers, Fuerte, fuertedevelopers, Aditya Prakash, Pooja Gangwani, "
-    "who are the founders, founder, CEO, services, products, packages, pricing, SMM, Silver Plan, Gold Plan, "
-    "Meta Ads, Google AdWords, Billing Sphere, FD CRM, FAIDEPRO, IMF, Imagedoor, Digital Card, BOTLens, "
-    "Aapka Care, Aapka Parking, ERP, GST, ITR, Trademark, DSC, CIBIL, Rajkot, Gurugram, Dubai, Canada, "
-    "SEO, digital marketing, website, mobile app, branding, packaging, book a demo, callback, transfer, "
-    "Hindi me baat karo, English, contact number, office address, AI voice agent, stop calling"
+    "Fuerte Developers, Fuerte, Aditya Prakash, Pooja Gangwani, founder, CEO, services, products, packages, "
+    "pricing, SMM, Silver Plan, Gold Plan, Meta Ads, Google AdWords, Billing Sphere, FD CRM, FAIDEPRO, "
+    "BOTLens, Aapka Care, Aapka Parking, ERP, GST, ITR, Trademark, Rajkot, Gurugram, Dubai, Canada, "
+    "SEO, website, mobile app, branding, book a demo, callback, transfer, Hindi, English, branch, contact"
 )
 
 
@@ -133,6 +131,18 @@ def build_transfer_twiml(say_text: str, transfer_phone: str, language: str = "en
         "<Response>\n"
         f"  {media_block}\n"
         f'  <Dial timeout="25">{_xml(transfer_phone)}</Dial>\n'
+        "</Response>"
+    )
+
+
+def build_redirect_twiml(redirect_url: str, play_url: str = "", pause_sec: int = 1) -> str:
+    """Keep Twilio webhook <5s with same-voice pre-warmed filler + immediate <Redirect> poll."""
+    media = f"  <Play>{_xml(play_url)}</Play>\n" if play_url else f'  <Pause length="{max(1, int(pause_sec))}"/>\n'
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Response>\n"
+        f"{media}"
+        f'  <Redirect method="POST">{_xml(redirect_url)}</Redirect>\n'
         "</Response>"
     )
 

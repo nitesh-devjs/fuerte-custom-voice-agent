@@ -518,6 +518,72 @@ def test_twilio_webhooks_transfer_multifrom_and_codec(monkeypatch):
     assert bad_tw.status_code == 400 and "Twilio credentials missing" in bad_tw.json()["detail"]
 
 
+def test_twilio_zero_timeout_poll_and_recovery(monkeypatch):
+    """Verify slow >4.6s turns return <5s filler + <Redirect> poll, non-blocking hangup, single CF call, and recycle recovery."""
+    import asyncio as _asyncio
+    import re as _re
+    import time as _time
+    import xml.etree.ElementTree as ET
+    import twilio_bridge
+
+    # 1. /api/ping lightweight keep-alive & hints under Twilio's 500-char ceiling
+    assert client.get("/api/ping").status_code == 200
+    assert len(twilio_bridge.TWILIO_SPEECH_HINTS) <= 480
+
+    # 2. _run_llm MUST NEVER double-call Cloudflare when LLM_BACKEND == "cloudflare"
+    cf_calls = []
+
+    def _fake_cf(_msgs, max_tokens=145, budget_sec=6.2):
+        cf_calls.append(1)
+        return None
+
+    monkeypatch.setattr(agent_app.config, "LLM_BACKEND", "cloudflare")
+    monkeypatch.setattr(agent_app.config, "CF_ACCOUNT_ID", "acc_test")
+    monkeypatch.setattr(agent_app.config, "CF_API_TOKEN", "tok_test")
+    monkeypatch.setattr(agent_app.llm_engine, "_call_cloudflare_ai", _fake_cf)
+    res_none, backend_none = agent_app.llm_engine._run_llm([{"role": "user", "content": "hi"}])
+    assert res_none is None and backend_none == "local_rag_synthesizer" and len(cf_calls) == 1
+
+    # 3. Slow 6.0s TTS returns <Redirect> poll inside 5.5s (NO <Say> switch, NO 15s timeout!)
+    monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
+    monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
+    agent_app.store_audio_token(agent_app.FILLER_PHRASES["en"][0], "en", b"ID3" + (b"\x00" * 500), "audio/mpeg")
+
+    async def _slow_6s_tts(_txt, _lang="en"):
+        await _asyncio.sleep(5.8)
+        return b"ID3" + (b"\x00" * 1000), "audio/mpeg", "edge_tts_neural"
+
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_6s_tts)
+    cid = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"}).json()["call_id"]
+
+    t0 = _time.monotonic()
+    r1 = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about your services"})
+    dt1 = _time.monotonic() - t0
+    assert r1.status_code == 200 and dt1 < 5.6, f"gather took {dt1:.2f}s (must stay well under Twilio 15s limit!)"
+    assert "<Redirect " in r1.text and "/api/twilio/poll/" in r1.text and "<Say " not in r1.text
+    assert "/api/tts-cache/" in r1.text
+    ET.fromstring(r1.text)
+
+    mp = _re.search(r"<Redirect[^>]*>https://example\.com(/api/twilio/poll/[^<]+)</Redirect>", r1.text)
+    assert mp, f"Missing poll redirect in {r1.text}"
+    r2 = client.post(mp.group(1))
+    assert r2.status_code == 200 and "<Gather " in r2.text and "/api/tts-cache/" in r2.text and "<Say " not in r2.text
+    ET.fromstring(r2.text)
+
+    # 4. Non-blocking hangup: even if end_call takes 6s, Twilio gets <Hangup/> in <2s!
+    orig_end = agent_app.end_call
+    monkeypatch.setattr(agent_app, "end_call", lambda _cid: (_time.sleep(0.05) or orig_end(_cid)))
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", lambda *_a, **_k: _asyncio.sleep(0, result=(b"ID3" + b"\x00" * 400, "audio/mpeg", "edge_tts_neural")))
+    tb = _time.monotonic()
+    rb = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "ok bye thank you"})
+    assert rb.status_code == 200 and "<Hangup/>" in rb.text and (_time.monotonic() - tb) < 2.5
+
+    # 5. Mid-call missing call_id recovery (simulates Render Free Tier recycle mid-call)
+    monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", False)
+    rr = client.post("/api/twilio/gather/call_missing_midcall", data={"SpeechResult": "where is your branch"})
+    assert rr.status_code == 200 and "<Gather " in rr.text and "rajkot" in rr.text.lower()
+
+
 def test_zero_paid_llm_api_calls_in_codebase():
     for fname in ["app.py", "llm_engine.py", "rag_engine.py", "twilio_bridge.py", "voice_pipeline.py", "asterisk_bridge.py", "config.py", "crm_store.py"]:
         src = (ROOT / fname).read_text(encoding="utf-8")
