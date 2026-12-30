@@ -325,7 +325,7 @@ OFFICES_FAST_RE = re.compile(
 )
 
 CONTACT_FAST_RE = re.compile(
-    r"\b(contact|email|mail|phone number|your number|office number|helpline|reach you|reach fuerte|sampark|call you)\b",
+    r"\b(contact|email|mail|phone number|your number|office number|helpline|reach|sampark|call you)\b",
     re.IGNORECASE,
 )
 
@@ -346,7 +346,7 @@ def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]
         return None
     top_id = hits[0]["id"]
     top_score = float(hits[0].get("score") or 0.0)
-    if top_id == "leadership" and not LEADERSHIP_FAST_RE.search(text):
+    if top_id == "leadership" and (not LEADERSHIP_FAST_RE.search(text) or CONTACT_FAST_RE.search(text)):
         return None
     if top_id == "overview" and OVERVIEW_EXCLUDE_RE.search(text):
         return None

@@ -72,9 +72,9 @@ mock_crm_inbox: List[Dict] = []
 twilio_call_sids: Dict[str, str] = {}
 twilio_debug_events: List[Dict] = []
 _TURN_JOBS: Dict[str, Dict[str, Any]] = {}
-TWILIO_DIRECT_WAIT_SEC = 9.8
-TWILIO_POLL_WAIT_SEC = 8.5
-TWILIO_MAX_POLL_RETRIES = 2
+TWILIO_DIRECT_WAIT_SEC = 3.8
+TWILIO_POLL_WAIT_SEC = 3.8
+TWILIO_MAX_POLL_RETRIES = 4
 
 
 def _prune_turn_jobs() -> None:
@@ -1258,28 +1258,28 @@ async def twilio_gather(call_id: str, request: Request, background_tasks: Backgr
             if digits == "2":
                 crm_store.update_call(call_id, language="hi")
                 msg = "हिंदी भाषा चुन ली गई है। बताइए मैं क्या मदद कर सकती हूँ?"
-                play_url = await _twilio_play_url(base_url, msg, "hi", call_id=call_id, timeout_sec=4.0)
+                play_url = await _twilio_play_url(base_url, msg, "hi", call_id=call_id, timeout_sec=3.3)
                 return Response(content=build_gather_twiml(msg, action_url, language="hi", next_silence=0, play_url=play_url), media_type="text/xml")
             if digits == "1":
                 crm_store.update_call(call_id, language="en")
                 msg = "Switched to English. How can I assist you?"
-                play_url = await _twilio_play_url(base_url, msg, "en", call_id=call_id, timeout_sec=4.0)
+                play_url = await _twilio_play_url(base_url, msg, "en", call_id=call_id, timeout_sec=3.3)
                 return Response(content=build_gather_twiml(msg, action_url, language="en", next_silence=0, play_url=play_url), media_type="text/xml")
             if digits == "0":
                 xfer = (agent_cfg.get("transfer_phone") or config.TRANSFER_PHONE_NUMBER or "").strip()
                 background_tasks.add_task(end_call, call_id)
                 if xfer:
                     msg = "हमारी सीनियर टीम से अभी कनेक्ट कर रही हूँ।" if lang == "hi" else "Connecting you to our senior team right now."
-                    play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
+                    play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.3)
                     return Response(content=build_transfer_twiml(msg, xfer, language=lang, play_url=play_url), media_type="text/xml")
                 msg = "हमारी सीनियर टीम जल्द ही आपसे संपर्क करेगी। धन्यवाद!" if lang == "hi" else "Our senior team will call you back shortly. Thank you!"
-                play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
+                play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.3)
                 return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         if raw_speech and HANGUP_RE.search(raw_speech):
             background_tasks.add_task(end_call, call_id)
             msg = "Fuerte Developers से बात करने के लिए धन्यवाद। आपका दिन शुभ हो!" if lang == "hi" else "Thank you for speaking with Fuerte Developers. Have a great day!"
-            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
+            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.3)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         if raw_speech:
@@ -1292,7 +1292,7 @@ async def twilio_gather(call_id: str, request: Request, background_tasks: Backgr
                     conf = 1.0
                 if conf < config.MIN_STT_CONFIDENCE and not rag_engine.retrieve(cleaned, top_k=1) and not (GREETING_RE.search(cleaned) or ACK_RE.search(cleaned) or GOODBYE_TURN_RE.search(cleaned)):
                     prompt = "माफ़ कीजिए, आपकी आवाज़ साफ़ नहीं आई। कृपया अपना सवाल एक बार फिर दोहराइए।" if lang == "hi" else "Sorry, your voice wasn't clear. Could you please repeat your question?"
-                    play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.8)
+                    play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.3)
                     return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
 
             job_id, info = _start_turn_job(
@@ -1306,11 +1306,11 @@ async def twilio_gather(call_id: str, request: Request, background_tasks: Backgr
         if silence >= 3:
             background_tasks.add_task(end_call, call_id)
             msg = "लगता है आप व्यस्त हैं। हम बाद में कॉल करेंगे, धन्यवाद!" if lang == "hi" else "It seems you may be busy right now. We will follow up later. Thank you!"
-            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.8)
+            play_url = await _twilio_play_url(base_url, msg, lang, call_id=call_id, timeout_sec=3.3)
             return Response(content=build_hangup_twiml(msg, language=lang, play_url=play_url), media_type="text/xml")
 
         prompt = "जी, मैं सुन रही हूँ, बताइए?" if lang == "hi" else "Yes, I'm listening. Please go ahead."
-        play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.8)
+        play_url = await _twilio_play_url(base_url, prompt, lang, call_id=call_id, timeout_sec=3.3)
         return Response(content=build_gather_twiml(prompt, action_url, language=lang, next_silence=silence + 1, play_url=play_url), media_type="text/xml")
     except Exception as exc:
         _record_twilio_event({"event": "gather_exception", "call_id": call_id, "err": repr(exc)[:220]})
@@ -1320,13 +1320,13 @@ async def twilio_gather(call_id: str, request: Request, background_tasks: Backgr
 
 
 @app.post("/api/twilio/status/{call_id}")
-async def twilio_status(call_id: str, request: Request):
+async def twilio_status(call_id: str, request: Request, background_tasks: BackgroundTasks):
     form = await request.form()
     status = str(form.get("CallStatus") or "").lower()
     if status in {"completed", "busy", "no-answer", "failed", "canceled"}:
         call_doc = crm_store.get_call(call_id)
         if call_doc and call_doc.get("status") != "completed":
-            end_call(call_id)
+            background_tasks.add_task(end_call, call_id)
     return Response(status_code=204)
 
 

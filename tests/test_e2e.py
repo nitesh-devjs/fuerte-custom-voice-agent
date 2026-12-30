@@ -143,13 +143,17 @@ def test_replay_call_bffbbbfc2a00_fixes(monkeypatch):
     apts = client.get("/api/crm/appointments").json()["appointments"]
     assert any(a["call_id"] == cid for a in apts)
 
-    # Turn 4: eCommerce + Indian team over Twilio gather with 4.2s TTS -> MUST stay <Play>, NEVER <Say> fallback!
+    # Turn 4: eCommerce + Indian team over Twilio gather with 4.2s TTS -> silent <Pause> poll inside 3.8s, then real <Play> (NEVER <Say>!)
     r4 = client.post(
         f"/api/twilio/gather/{cid}",
         data={"SpeechResult": "I want to communicate with your Indian team for my eCommerce website."},
     )
-    assert r4.status_code == 200
-    assert "/api/tts-cache/" in r4.text and ".mp3</Play>" in r4.text, f"Voice fell back to <Say>: {r4.text}"
+    assert r4.status_code == 200 and "<Say " not in r4.text
+    if "/api/twilio/poll/" in r4.text:
+        mp4 = _re.search(r"<Redirect[^>]*>https://example\.com(/api/twilio/poll/[^<]+)</Redirect>", r4.text)
+        assert mp4 and "<Pause " in r4.text and "<Play>" not in r4.text
+        r4 = client.post(mp4.group(1))
+    assert r4.status_code == 200 and "/api/tts-cache/" in r4.text and ".mp3</Play>" in r4.text, f"Voice fell back to <Say>: {r4.text}"
     assert "<Say " not in r4.text
     m = _re.search(r"<Play>https://example\.com(/api/tts-cache/[a-f0-9]+\.mp3)</Play>", r4.text)
     assert m and client.get(m.group(1)).status_code == 200
@@ -544,35 +548,35 @@ def test_twilio_zero_timeout_poll_and_recovery(monkeypatch):
     res_none, backend_none = agent_app.llm_engine._run_llm([{"role": "user", "content": "hi"}])
     assert res_none is None and backend_none == "local_rag_synthesizer" and len(cf_calls) == 1
 
-    # 3a. Moderately slow 6.2s turn MUST return DIRECT real answer (NO "One moment please" filler, NO <Say>!)
+    # 3a. Fast 2.5s turn MUST return DIRECT real answer (NO redirect, NO <Say>!)
     monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
     monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
 
-    async def _slow_6s_tts(_txt, _lang="en"):
-        await _asyncio.sleep(6.2)
+    async def _fast_tts(_txt, _lang="en"):
+        await _asyncio.sleep(1.5)
         return b"ID3" + (b"\x00" * 1000), "audio/mpeg", "edge_tts_neural"
 
-    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_6s_tts)
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _fast_tts)
     cid = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"}).json()["call_id"]
 
     t0 = _time.monotonic()
     r_direct = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about your services"})
     dt_d = _time.monotonic() - t0
-    assert r_direct.status_code == 200 and dt_d < 9.5
+    assert r_direct.status_code == 200 and dt_d < 3.6
     assert "<Gather " in r_direct.text and "/api/tts-cache/" in r_direct.text and "<Say " not in r_direct.text
     assert "/api/twilio/poll/" not in r_direct.text
     ET.fromstring(r_direct.text)
 
-    # 3b. Extreme 11.0s stall returns silent <Pause> + <Redirect> poll under 11s (still < Twilio 15s limit, NO filler!)
-    async def _slow_11s_tts(_txt, _lang="en"):
-        await _asyncio.sleep(10.8)
+    # 3b. Any >3.8s turn (e.g. 5.5s like call_38c4e33cce1c T5!) returns silent <Pause> + <Redirect> poll under 4.6s (ALWAYS < Twilio 5s/15s limits, NO filler!)
+    async def _slow_5s_tts(_txt, _lang="en"):
+        await _asyncio.sleep(5.5)
         return b"ID3" + (b"\x00" * 1000), "audio/mpeg", "edge_tts_neural"
 
-    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_11s_tts)
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_5s_tts)
     t1 = _time.monotonic()
     r1 = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about your services"})
     dt1 = _time.monotonic() - t1
-    assert r1.status_code == 200 and dt1 < 11.2, f"gather took {dt1:.2f}s (must stay well under Twilio 15s limit!)"
+    assert r1.status_code == 200 and dt1 < 4.6, f"gather took {dt1:.2f}s (must stay strictly under 5s!)"
     assert "<Redirect " in r1.text and "/api/twilio/poll/" in r1.text and "<Say " not in r1.text
     assert "<Pause " in r1.text and "<Play>" not in r1.text
     ET.fromstring(r1.text)
@@ -582,6 +586,11 @@ def test_twilio_zero_timeout_poll_and_recovery(monkeypatch):
     r2 = client.post(mp.group(1))
     assert r2.status_code == 200 and "<Gather " in r2.text and "/api/tts-cache/" in r2.text and "<Say " not in r2.text
     ET.fromstring(r2.text)
+
+    # 3c. Combined "Can I contact with your founder?" must NOT fire bare leadership FAQ (must skip so LLM gives phone number!)
+    hits_cf = agent_app.rag_engine.retrieve("Can I contact with your founder?", top_k=2)
+    from llm_engine import _match_fast_faq
+    assert _match_fast_faq("Can I contact with your founder?", "en", hits_cf) is None
 
     # 4. Non-blocking hangup: even if end_call takes 6s, Twilio gets <Hangup/> in <2s!
     orig_end = agent_app.end_call
