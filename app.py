@@ -615,7 +615,8 @@ async def tts_post(body: TTSRequest):
 
 @app.post("/api/rag/query")
 def rag_query(body: RAGQueryRequest):
-    return {"ok": True, "query": body.query, "hits": rag_engine.retrieve(body.query, top_k=body.top_k)}
+    normalized = normalize_telephony_stt(body.query)
+    return {"ok": True, "query": body.query, "normalized_query": normalized, "hits": rag_engine.retrieve(normalized, top_k=body.top_k)}
 
 
 # ── Analytics, Agents, KB, Campaigns, Appointments, DND ──────────────────────

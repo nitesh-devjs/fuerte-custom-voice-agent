@@ -293,6 +293,10 @@ FAST_FAQ_REPLIES: Dict[str, Dict[str, str]] = {
         "en": "Our offices are open Monday to Saturday from 10 AM to 7 PM, with 1st and 3rd Saturdays as half days and 2nd and 4th Saturdays as full days.",
         "hi": "हमारे ऑफिस सोमवार से शनिवार सुबह 10 से शाम 7 बजे तक खुले रहते हैं (पहला और तीसरा शनिवार हाफ डे, दूसरा और चौथा शनिवार फुल डे)।",
     },
+    "refund_cancellation_policy": {
+        "en": "SEO, SMM, and Ads retainers need 30 days' written notice and unspent ad budgets are returned. Software subscriptions cancel anytime with a 14-day first-purchase defect guarantee, while branding and government filing fees are non-refundable.",
+        "hi": "SEO, SMM और Ads रिटेनर के लिए 30 दिन का लिखित नोटिस चाहिए और बिना खर्च हुआ एड बजट वापस मिलता है। सॉफ्टवेयर सब्सक्रिप्शन कभी भी कैंसल हो सकता है (14 दिन की पहली खरीद डिफेक्ट गारंटी); ब्रांडिंग व सरकारी फाइलिंग फीस नॉन-रिफंडेबल हैं।",
+    },
     "off_topic": {
         "en": "Sorry, I didn't catch how that relates to Fuerte Developers — I can help with our services, software products, marketing packages, or booking a free consultation. Which one would you like to know about?",
         "hi": "माफ़ कीजिए, मैं आपका सवाल ठीक से समझ नहीं पाई — मैं Fuerte Developers की सर्विसेस, सॉफ्टवेयर प्रोडक्ट्स, मार्केटिंग पैकेज या फ्री कंसल्टेशन में मदद कर सकती हूँ। आप किस बारे में जानना चाहते हैं?",
@@ -330,6 +334,11 @@ HOURS_FAST_RE = re.compile(
     re.IGNORECASE,
 )
 
+REFUND_FAST_RE = re.compile(
+    r"\b(refund|cancel|cancellation|return policy|money back|notice period|retainer)\b",
+    re.IGNORECASE,
+)
+
 
 def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]:
     """Return instant natural spoken reply for clean direct FAQ queries (skips ~750ms LLM call)."""
@@ -346,6 +355,8 @@ def _match_fast_faq(text: str, language: str, hits: List[Dict]) -> Optional[str]
     if top_id == "contact_info" and not CONTACT_FAST_RE.search(text):
         return None
     if top_id == "working_hours_hr" and not HOURS_FAST_RE.search(text):
+        return None
+    if top_id == "refund_cancellation_policy" and not REFUND_FAST_RE.search(text):
         return None
     if top_id in FAST_FAQ_REPLIES and top_score >= 4.0:
         lang = "hi" if language == "hi" else "en"
