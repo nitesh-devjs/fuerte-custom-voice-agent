@@ -166,13 +166,13 @@ async def _synthesize_edge_tts(text: str, language: str) -> Optional[bytes]:
         try:
             async def _fetch_once(v: str) -> bytes:
                 buf = io.BytesIO()
-                comm = edge_tts.Communicate(text=text, voice=v, rate="+8%")
+                comm = edge_tts.Communicate(text=text, voice=v, rate="+12%")
                 async for chunk in comm.stream():
                     if chunk.get("type") == "audio" and chunk.get("data"):
                         buf.write(chunk["data"])
                 return buf.getvalue()
 
-            data = await asyncio.wait_for(_fetch_once(voice), timeout=4.2)
+            data = await asyncio.wait_for(_fetch_once(voice), timeout=7.5)
             if data and len(data) > 200:
                 return data
         except Exception:
@@ -233,7 +233,7 @@ async def stream_neural_audio(text: str, language: str = "en") -> Tuple[Optional
     async def _gen_edge() -> AsyncIterator[bytes]:
         buf = bytearray()
         try:
-            comm = edge_tts.Communicate(text=clean, voice=voice, rate="+8%")
+            comm = edge_tts.Communicate(text=clean, voice=voice, rate="+12%")
             async for chunk in comm.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
                     data = chunk["data"]

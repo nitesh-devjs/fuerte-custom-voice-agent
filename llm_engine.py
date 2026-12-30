@@ -890,7 +890,7 @@ class LocalLLMEngine:
             messages.append({"role": role, "content": turn.get("content", "")})
         messages.append({"role": "user", "content": text})
 
-        reply_text, used_backend = self._run_llm(messages, max_tokens=180 if new_lang == "hi" else 120)
+        reply_text, used_backend = self._run_llm(messages, max_tokens=115 if new_lang == "hi" else 68)
         if not reply_text:
             reply_text = self._local_rag_reply(text, new_lang, lead_context, hits, agent_cfg=agent)
 
@@ -905,6 +905,8 @@ class LocalLLMEngine:
             used_backend = "leak_sanitized"
 
         reply_text = _trim_incomplete_tail(re.sub(r"[*_`]", "", reply_text).strip())
+        if len(reply_text) > 240:
+            reply_text = _first_sentences(reply_text, max_sentences=2, max_chars=240)
 
         return {
             "reply": reply_text,

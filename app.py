@@ -72,8 +72,8 @@ mock_crm_inbox: List[Dict] = []
 twilio_call_sids: Dict[str, str] = {}
 twilio_debug_events: List[Dict] = []
 _TURN_JOBS: Dict[str, Dict[str, Any]] = {}
-TWILIO_DIRECT_WAIT_SEC = 4.6
-TWILIO_POLL_WAIT_SEC = 4.6
+TWILIO_DIRECT_WAIT_SEC = 9.8
+TWILIO_POLL_WAIT_SEC = 8.5
 TWILIO_MAX_POLL_RETRIES = 2
 
 
@@ -1040,14 +1040,9 @@ async def _twilio_play_url(base_url: str, text: str, lang: str, call_id: str = "
 
 
 def _cached_filler_response(base_url: str, job_id: str, lang: str, attempt: int) -> Response:
-    """Instant (<10ms) same-voice Riya filler + <Redirect> poll — keeps every Twilio webhook <5s!"""
-    norm_lang = "hi" if lang == "hi" else "en"
-    pair = FILLER_PHRASES[norm_lang]
-    phrase = pair[0] if attempt <= 0 else pair[1]
-    token = get_cached_audio_token(phrase, norm_lang)
-    play_url = f"{base_url}/api/tts-cache/{token}.mp3" if token and base_url.startswith("https://") else ""
+    """Silent <Pause> + <Redirect> poll only on extreme >9.8s stalls (NO unprofessional 'One moment please'!)."""
     redirect_url = f"{base_url}/api/twilio/poll/{job_id}?attempt={attempt + 1}"
-    return Response(content=build_redirect_twiml(redirect_url, play_url=play_url, pause_sec=1), media_type="text/xml")
+    return Response(content=build_redirect_twiml(redirect_url, play_url="", pause_sec=1), media_type="text/xml")
 
 
 async def _run_greeting_job(call_id: str, base_url: str, action_url: str, greeting: str, lang: str) -> Dict[str, Any]:

@@ -544,24 +544,37 @@ def test_twilio_zero_timeout_poll_and_recovery(monkeypatch):
     res_none, backend_none = agent_app.llm_engine._run_llm([{"role": "user", "content": "hi"}])
     assert res_none is None and backend_none == "local_rag_synthesizer" and len(cf_calls) == 1
 
-    # 3. Slow 6.0s TTS returns <Redirect> poll inside 5.5s (NO <Say> switch, NO 15s timeout!)
+    # 3a. Moderately slow 6.2s turn MUST return DIRECT real answer (NO "One moment please" filler, NO <Say>!)
     monkeypatch.setattr(agent_app.config, "TTS_TWILIO_PLAY", True)
     monkeypatch.setattr(agent_app.config, "PUBLIC_BASE_URL", "https://example.com")
-    agent_app.store_audio_token(agent_app.FILLER_PHRASES["en"][0], "en", b"ID3" + (b"\x00" * 500), "audio/mpeg")
 
     async def _slow_6s_tts(_txt, _lang="en"):
-        await _asyncio.sleep(5.8)
+        await _asyncio.sleep(6.2)
         return b"ID3" + (b"\x00" * 1000), "audio/mpeg", "edge_tts_neural"
 
     monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_6s_tts)
     cid = client.post("/api/crm/call-lead", json={"lead_id": "FD-1001"}).json()["call_id"]
 
     t0 = _time.monotonic()
+    r_direct = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about your services"})
+    dt_d = _time.monotonic() - t0
+    assert r_direct.status_code == 200 and dt_d < 9.5
+    assert "<Gather " in r_direct.text and "/api/tts-cache/" in r_direct.text and "<Say " not in r_direct.text
+    assert "/api/twilio/poll/" not in r_direct.text
+    ET.fromstring(r_direct.text)
+
+    # 3b. Extreme 11.0s stall returns silent <Pause> + <Redirect> poll under 11s (still < Twilio 15s limit, NO filler!)
+    async def _slow_11s_tts(_txt, _lang="en"):
+        await _asyncio.sleep(10.8)
+        return b"ID3" + (b"\x00" * 1000), "audio/mpeg", "edge_tts_neural"
+
+    monkeypatch.setattr(agent_app, "synthesize_neural_audio", _slow_11s_tts)
+    t1 = _time.monotonic()
     r1 = client.post(f"/api/twilio/gather/{cid}", data={"SpeechResult": "Tell me about your services"})
-    dt1 = _time.monotonic() - t0
-    assert r1.status_code == 200 and dt1 < 5.6, f"gather took {dt1:.2f}s (must stay well under Twilio 15s limit!)"
+    dt1 = _time.monotonic() - t1
+    assert r1.status_code == 200 and dt1 < 11.2, f"gather took {dt1:.2f}s (must stay well under Twilio 15s limit!)"
     assert "<Redirect " in r1.text and "/api/twilio/poll/" in r1.text and "<Say " not in r1.text
-    assert "/api/tts-cache/" in r1.text
+    assert "<Pause " in r1.text and "<Play>" not in r1.text
     ET.fromstring(r1.text)
 
     mp = _re.search(r"<Redirect[^>]*>https://example\.com(/api/twilio/poll/[^<]+)</Redirect>", r1.text)
